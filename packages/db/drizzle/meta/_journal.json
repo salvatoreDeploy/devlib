@@ -57,6 +57,13 @@
       "when": 1793668309396,
       "tag": "0007_volatile_blacklash",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796041205846,
+      "tag": "0008_outstanding_george_stacy",
+      "breakpoints": true
     }
   ]
 }
