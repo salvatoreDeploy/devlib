@@ -213,6 +213,76 @@ describe("libraries", () => {
     expect(columns.categoryId.notNull).toBe(false);
     expect(columns.notes.notNull).toBe(false);
   });
+
+  describe("vínculo com o pacote no registry (Sprint 6)", () => {
+    const packageColumns = {
+      ecosystem: "ecosystem",
+      packageName: "package_name",
+      latestVersion: "latest_version",
+      deprecated: "deprecated",
+      packageDescription: "package_description",
+      license: "license",
+      homepageUrl: "homepage_url",
+      repositoryUrl: "repository_url",
+      packageCheckedAt: "package_checked_at",
+    } as const;
+
+    it("tem as colunas do vínculo e dos metadados, todas opcionais (libs existentes ficam sem vínculo)", () => {
+      const columns = getTableColumns(libraries);
+
+      for (const [key, dbName] of Object.entries(packageColumns)) {
+        const column = columns[key as keyof typeof columns];
+        expect(column, key).toBeDefined();
+        expect(column.name).toBe(dbName);
+        expect(column.notNull, key).toBe(false);
+      }
+    });
+
+    it("package_checked_at é timestamp com fuso; os demais são texto", () => {
+      const columns = getTableColumns(libraries);
+
+      expect(columns.packageCheckedAt.getSQLType()).toBe(
+        "timestamp with time zone",
+      );
+      for (const key of [
+        "ecosystem",
+        "packageName",
+        "latestVersion",
+        "deprecated",
+        "packageDescription",
+        "license",
+        "homepageUrl",
+        "repositoryUrl",
+      ] as const) {
+        expect(columns[key].getSQLType(), key).toBe("text");
+      }
+    });
+
+    it("um mesmo pacote só pode estar vinculado a uma biblioteca (índice único parcial ecosystem + package_name)", () => {
+      const { indexes } = getTableConfig(libraries);
+
+      const packageIndex = indexes.find(
+        (index) =>
+          index.config.name === "libraries_ecosystem_package_name_unique",
+      );
+      expect(packageIndex).toBeDefined();
+      expect(packageIndex?.config.unique).toBe(true);
+      expect(packageIndex?.config.columns.map((c) => c.name)).toEqual([
+        "ecosystem",
+        "package_name",
+      ]);
+      expect(packageIndex?.config.where).toBeDefined();
+    });
+
+    it("CHECKs: ecosystem só npm/pypi, e ecosystem + package_name vêm juntos", () => {
+      const { checks } = getTableConfig(libraries);
+
+      expect(checks.map((check) => check.name).sort()).toEqual([
+        "libraries_ecosystem_valid",
+        "libraries_package_link_complete",
+      ]);
+    });
+  });
 });
 
 describe("projectLibraries", () => {

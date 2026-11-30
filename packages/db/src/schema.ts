@@ -6,6 +6,7 @@ import {
   unique,
   uniqueIndex,
   primaryKey,
+  check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -91,18 +92,53 @@ export const categories = pgTable(
   ],
 );
 
-export const libraries = pgTable("libraries", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull().unique(),
-  categoryId: uuid("category_id").references(() => categories.id),
-  notes: text("notes"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const libraries = pgTable(
+  "libraries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull().unique(),
+    categoryId: uuid("category_id").references(() => categories.id),
+    notes: text("notes"),
+    // vínculo com o pacote no registry (Sprint 6). O `name` do catálogo é
+    // livre ("tailwind css"); o pacote real fica aqui ("tailwindcss"). Sem
+    // vínculo, sem versão/status — nunca deduzido pelo nome
+    ecosystem: text("ecosystem"),
+    packageName: text("package_name"),
+    // metadados do registry, guardados no banco e atualizados só ao vincular
+    // e pelo "Verificar" — as telas leem daqui, nunca do npm direto
+    latestVersion: text("latest_version"),
+    // mensagem de deprecated do npm; null = não depreciado
+    deprecated: text("deprecated"),
+    packageDescription: text("package_description"),
+    license: text("license"),
+    homepageUrl: text("homepage_url"),
+    repositoryUrl: text("repository_url"),
+    packageCheckedAt: timestamp("package_checked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    // um pacote só pode estar vinculado a uma biblioteca do catálogo
+    uniqueIndex("libraries_ecosystem_package_name_unique")
+      .on(table.ecosystem, table.packageName)
+      .where(sql`${table.packageName} IS NOT NULL`),
+    // texto + CHECK em vez de pgEnum: ganhar um ecossistema novo é trocar o
+    // CHECK, não um ALTER TYPE
+    check(
+      "libraries_ecosystem_valid",
+      sql`${table.ecosystem} IS NULL OR ${table.ecosystem} IN ('npm', 'pypi')`,
+    ),
+    // vínculo vem completo: os dois preenchidos ou os dois nulos
+    check(
+      "libraries_package_link_complete",
+      sql`(${table.ecosystem} IS NULL) = (${table.packageName} IS NULL)`,
+    ),
+  ],
+);
 
 export const projectLibraries = pgTable(
   "project_libraries",
