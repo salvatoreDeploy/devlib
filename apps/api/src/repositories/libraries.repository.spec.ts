@@ -383,6 +383,50 @@ describe("createLibrariesRepository", () => {
     });
   });
 
+  describe("findLinkedLibrariesByProjectId", () => {
+    function fakeDbForSelectJoinWhereOrder(rows: unknown[]) {
+      const orderBy = vi.fn().mockResolvedValue(rows);
+      const where = vi.fn().mockReturnValue({ orderBy });
+      const innerJoin = vi.fn().mockReturnValue({ where });
+      const from = vi.fn().mockReturnValue({ innerJoin });
+      const select = vi.fn().mockReturnValue({ from });
+
+      return {
+        db: { select } as unknown as DbClient,
+        select,
+        where,
+        orderBy,
+      };
+    }
+
+    it("retorna id, nome e vínculo das libs do projeto vinculadas ao npm, ordenadas por nome, numa query só", async () => {
+      const row = {
+        id: "library-1",
+        name: "drizzle-orm",
+        ecosystem: "npm",
+        packageName: "drizzle-orm",
+      };
+      const { db, select, where, orderBy } = fakeDbForSelectJoinWhereOrder([
+        row,
+      ]);
+
+      const repository = createLibrariesRepository(db);
+      const result =
+        await repository.findLinkedLibrariesByProjectId("project-1");
+
+      expect(result).toEqual([row]);
+      expect(select).toHaveBeenCalledOnce();
+      expect(Object.keys(select.mock.calls[0][0] as object)).toEqual([
+        "id",
+        "name",
+        "ecosystem",
+        "packageName",
+      ]);
+      expect(where).toHaveBeenCalledOnce();
+      expect(orderBy).toHaveBeenCalledOnce();
+    });
+  });
+
   describe("findLibrariesByProjectId", () => {
     it("retorna as bibliotecas associadas ao projeto, com a versão da associação", async () => {
       const row = { ...library, version: "1.2.3" };
