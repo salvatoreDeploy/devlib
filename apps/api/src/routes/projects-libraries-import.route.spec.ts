@@ -49,6 +49,8 @@ function fakeRepository(
   const inner: ImportLibrariesRepository = {
     findLibrariesByNames: vi.fn().mockResolvedValue([react]),
     findLibrariesByProjectId: vi.fn().mockResolvedValue([]),
+    findLibrariesByPackages: vi.fn().mockResolvedValue([]),
+    updateLibraryPackage: vi.fn(),
     insertLibrary: vi.fn().mockImplementation(async ({ name }) => ({
       ...react,
       id: `library-${name}`,
@@ -100,7 +102,13 @@ describe("POST /projects/:id/libraries/import", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
       dryRun: true,
-      summary: { create: 1, associate: 1, updateVersion: 0, unchanged: 0 },
+      summary: {
+        create: 1,
+        associate: 1,
+        updateVersion: 0,
+        unchanged: 0,
+        linkPackage: 2,
+      },
       items: [
         {
           name: "fastify",
@@ -108,6 +116,7 @@ describe("POST /projects/:id/libraries/import", () => {
           action: "create",
           libraryId: null,
           previousVersion: null,
+          linkPackage: true,
         },
         {
           name: "react",
@@ -115,6 +124,7 @@ describe("POST /projects/:id/libraries/import", () => {
           action: "associate",
           libraryId: "library-react",
           previousVersion: null,
+          linkPackage: true,
         },
       ],
     });
@@ -131,9 +141,20 @@ describe("POST /projects/:id/libraries/import", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       dryRun: false,
-      summary: { create: 1, associate: 0, updateVersion: 0, unchanged: 0 },
+      summary: {
+        create: 1,
+        associate: 0,
+        updateVersion: 0,
+        unchanged: 0,
+        linkPackage: 1,
+      },
       items: [
-        { name: "fastify", action: "create", libraryId: "library-fastify" },
+        {
+          name: "fastify",
+          action: "create",
+          libraryId: "library-fastify",
+          linkPackage: true,
+        },
       ],
     });
     expect(repository.transaction).toHaveBeenCalledOnce();
