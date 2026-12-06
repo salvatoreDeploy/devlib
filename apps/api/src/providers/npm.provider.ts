@@ -1,0 +1,212 @@
+import { z } from "zod";
+
+// Integração com o registry do npm (CLAUDE.md: integrações externas só em
+// apps/api/src/providers — rotas e services nunca chamam o npm direto).
+// Consulta só o manifesto da versão `latest` (o documento completo do pacote
+// traz todas as versões e passa de MBs em pacotes grandes) e devolve os
+// metadados já normalizados pro que o banco guarda.
+
+export const NPM_REGISTRY_URL = "https://registry.npmjs.org";
+export const NPM_TIMEOUT_MS = 5000;
+
+export type NpmPackageInfo = {
+  name: string;
+  latestVersion: string;
+  // mensagem de deprecated do npm; null = não depreciado
+  deprecated: string | null;
+  description: string | null;
+  license: string | null;
+  homepageUrl: string | null;
+  repositoryUrl: string | null;
+};
+
+export class InvalidNpmPackageNameError extends Error {
+  constructor(name: string) {
+    super(`"${name}" não é um nome de pacote npm válido`);
+    this.name = "InvalidNpmPackageNameError";
+  }
+}
+
+export class NpmPackageNotFoundError extends Error {
+  constructor(name: string) {
+    super(`Pacote "${name}" não encontrado no npm`);
+    this.name = "NpmPackageNotFoundError";
+  }
+}
+
+export class NpmRegistryUnavailableError extends Error {
+  constructor() {
+    super("Não foi possível consultar o npm agora. Tente de novo.");
+    this.name = "NpmRegistryUnavailableError";
+  }
+}
+
+// regras do npm (validate-package-name), no essencial: 1–214 caracteres,
+// minúsculas, sem começar com "." ou "_", só caracteres seguros de URL,
+// escopo opcional "@escopo/nome"
+const NAME_PART = "[a-z0-9~-][a-z0-9._~-]*";
+const PACKAGE_NAME = new RegExp(`^(@${NAME_PART}/)?${NAME_PART}$`);
+
+export function isValidNpmPackageName(name: string): boolean {
+  return name.length > 0 && name.length <= 214 && PACKAGE_NAME.test(name);
+}
+
+// manifesto vem de fora: valida o mínimo que usamos e ignora o resto
+const manifestSchema = z.object({
+  name: z.string().min(1),
+  version: z.string().min(1),
+  deprecated: z.union([z.string(), z.boolean()]).optional(),
+  description: z.unknown().optional(),
+  license: z.unknown().optional(),
+  homepage: z.unknown().optional(),
+  repository: z.unknown().optional(),
+});
+
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+// só links http(s) entram no banco (nunca javascript:, file:, etc.)
+function httpUrl(value: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? url.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeHomepage(value: unknown): string | null {
+  return httpUrl(nonEmptyString(value));
+}
+
+function normalizeLicense(value: unknown): string | null {
+  if (typeof value === "string") {
+    return nonEmptyString(value);
+  }
+  // formatos antigos: { type } e [{ type }, ...]
+  const first = Array.isArray(value) ? value[0] : value;
+  if (first && typeof first === "object" && "type" in first) {
+    return nonEmptyString((first as { type: unknown }).type);
+  }
+  return null;
+}
+
+const SHORTHAND_HOSTS: Record<string, string> = {
+  github: "github.com",
+  gitlab: "gitlab.com",
+  bitbucket: "bitbucket.org",
+};
+
+// repository do package.json publicado → link https navegável
+function normalizeRepository(value: unknown): string | null {
+  const raw =
+    typeof value === "string"
+      ? nonEmptyString(value)
+      : value && typeof value === "object" && "url" in value
+        ? nonEmptyString((value as { url: unknown }).url)
+        : null;
+  if (!raw) {
+    return null;
+  }
+
+  // "github:user/repo", "gitlab:group/project"
+  const shorthand = raw.match(/^(github|gitlab|bitbucket):(.+)$/);
+  if (shorthand) {
+    return httpUrl(`https://${SHORTHAND_HOSTS[shorthand[1]]}/${shorthand[2]}`);
+  }
+  // "user/repo" sem host = GitHub
+  if (/^[\w.-]+\/[\w.-]+$/.test(raw)) {
+    return httpUrl(`https://github.com/${raw}`);
+  }
+
+  let url = raw.replace(/^git\+/, "");
+  // "git@github.com:user/repo.git" (formato scp)
+  url = url.replace(/^git@([^:/]+):/, "https://$1/");
+  // "ssh://git@github.com/user/repo.git", "git://github.com/user/repo.git"
+  url = url.replace(/^(ssh|git):\/\/(git@)?/, "https://");
+  url = url.replace(/\.git$/, "");
+  return httpUrl(url);
+}
+
+function normalizeDeprecated(value: string | boolean | undefined) {
+  if (typeof value === "string") {
+    return nonEmptyString(value);
+  }
+  return value === true ? "Pacote marcado como depreciado no npm." : null;
+}
+
+type NpmProviderOptions = {
+  fetch?: typeof fetch;
+  registryUrl?: string;
+  timeoutMs?: number;
+};
+
+export type NpmProvider = ReturnType<typeof createNpmProvider>;
+
+export function createNpmProvider({
+  fetch: fetchImpl = globalThis.fetch,
+  registryUrl = NPM_REGISTRY_URL,
+  timeoutMs = NPM_TIMEOUT_MS,
+}: NpmProviderOptions = {}) {
+  async function getPackage(name: string): Promise<NpmPackageInfo> {
+    if (!isValidNpmPackageName(name)) {
+      throw new InvalidNpmPackageNameError(name);
+    }
+
+    // "@types/node" → "@types%2Fnode" (o registry espera o "/" codificado)
+    const url = `${registryUrl}/${name.replace("/", "%2F")}/latest`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    let response: Response;
+    try {
+      response = await fetchImpl(url, {
+        signal: controller.signal,
+        headers: { accept: "application/json" },
+      });
+    } catch {
+      // rede, DNS ou timeout (abort)
+      throw new NpmRegistryUnavailableError();
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (response.status === 404) {
+      throw new NpmPackageNotFoundError(name);
+    }
+    if (!response.ok) {
+      throw new NpmRegistryUnavailableError();
+    }
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new NpmRegistryUnavailableError();
+    }
+
+    const parsed = manifestSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new NpmRegistryUnavailableError();
+    }
+    const manifest = parsed.data;
+
+    return {
+      name: manifest.name,
+      latestVersion: manifest.version,
+      deprecated: normalizeDeprecated(manifest.deprecated),
+      description: nonEmptyString(manifest.description),
+      license: normalizeLicense(manifest.license),
+      homepageUrl: normalizeHomepage(manifest.homepage),
+      repositoryUrl: normalizeRepository(manifest.repository),
+    };
+  }
+
+  return { getPackage, registryUrl, timeoutMs };
+}
