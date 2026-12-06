@@ -1,0 +1,310 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  linkLibraryPackage,
+  refreshLibraryPackage,
+  unlinkLibraryPackage,
+  toLibraryResponse,
+  LibraryNotFoundError,
+  LibraryPackageAlreadyLinkedError,
+  LibraryPackageNotLinkedError,
+  type LibraryPackageRepository,
+} from "./library-package.service";
+import {
+  NpmPackageNotFoundError,
+  type NpmPackageInfo,
+} from "../providers/npm.provider";
+
+const date = new Date("2026-12-01T00:00:00Z");
+
+const unlinked = {
+  ecosystem: null,
+  packageName: null,
+  latestVersion: null,
+  deprecated: null,
+  packageDescription: null,
+  license: null,
+  homepageUrl: null,
+  repositoryUrl: null,
+  packageCheckedAt: null,
+};
+
+const library = {
+  id: "library-1",
+  name: "tailwind css",
+  categoryId: null,
+  notes: null,
+  createdAt: date,
+  updatedAt: date,
+  ...unlinked,
+};
+
+const tailwindInfo: NpmPackageInfo = {
+  name: "tailwindcss",
+  latestVersion: "4.1.0",
+  deprecated: null,
+  description: "A utility-first CSS framework",
+  license: "MIT",
+  homepageUrl: "https://tailwindcss.com",
+  repositoryUrl: "https://github.com/tailwindlabs/tailwindcss",
+};
+
+const linked = {
+  ...library,
+  ecosystem: "npm",
+  packageName: "tailwindcss",
+  latestVersion: "4.0.0",
+  deprecated: null,
+  packageDescription: "A utility-first CSS framework",
+  license: "MIT",
+  homepageUrl: "https://tailwindcss.com",
+  repositoryUrl: "https://github.com/tailwindlabs/tailwindcss",
+  packageCheckedAt: new Date("2026-11-01T00:00:00Z"),
+};
+
+function fakeRepository(
+  overrides: Partial<LibraryPackageRepository> = {},
+): LibraryPackageRepository {
+  return {
+    findLibraryById: vi.fn().mockResolvedValue(library),
+    findLibraryByPackage: vi.fn().mockResolvedValue(undefined),
+    updateLibraryPackage: vi
+      .fn()
+      .mockImplementation(async (_id, data) => ({ ...library, ...data })),
+    ...overrides,
+  };
+}
+
+function fakeProvider(info: NpmPackageInfo = tailwindInfo) {
+  return { getPackage: vi.fn().mockResolvedValue(info) };
+}
+
+describe("linkLibraryPackage", () => {
+  it("consulta o npm e grava o vínculo + metadados com a data da verificação, mexendo em updatedAt", async () => {
+    const repository = fakeRepository();
+    const provider = fakeProvider();
+    const before = Date.now();
+
+    await linkLibraryPackage(repository, provider, {
+      libraryId: "library-1",
+      ecosystem: "npm",
+      packageName: "tailwindcss",
+    });
+
+    expect(provider.getPackage).toHaveBeenCalledWith("tailwindcss");
+    const [id, data, options] = vi.mocked(repository.updateLibraryPackage).mock
+      .calls[0];
+    expect(id).toBe("library-1");
+    expect(data).toMatchObject({
+      ecosystem: "npm",
+      packageName: "tailwindcss",
+      latestVersion: "4.1.0",
+      deprecated: null,
+      packageDescription: "A utility-first CSS framework",
+      license: "MIT",
+      homepageUrl: "https://tailwindcss.com",
+      repositoryUrl: "https://github.com/tailwindlabs/tailwindcss",
+    });
+    expect(data.packageCheckedAt?.getTime()).toBeGreaterThanOrEqual(before);
+    expect(options).toEqual({ touchUpdatedAt: true });
+  });
+
+  it("biblioteca inexistente: LibraryNotFoundError sem consultar o npm", async () => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue(undefined),
+    });
+    const provider = fakeProvider();
+
+    await expect(
+      linkLibraryPackage(repository, provider, {
+        libraryId: "x",
+        ecosystem: "npm",
+        packageName: "tailwindcss",
+      }),
+    ).rejects.toBeInstanceOf(LibraryNotFoundError);
+    expect(provider.getPackage).not.toHaveBeenCalled();
+  });
+
+  it("pacote já vinculado a OUTRA biblioteca: erro com o nome dela, sem consultar o npm", async () => {
+    const repository = fakeRepository({
+      findLibraryByPackage: vi
+        .fn()
+        .mockResolvedValue({ ...linked, id: "library-2", name: "tailwindcss" }),
+    });
+    const provider = fakeProvider();
+
+    const error = await linkLibraryPackage(repository, provider, {
+      libraryId: "library-1",
+      ecosystem: "npm",
+      packageName: "tailwindcss",
+    }).catch((e) => e);
+
+    expect(error).toBeInstanceOf(LibraryPackageAlreadyLinkedError);
+    expect(error.message).toBe(
+      'O pacote "tailwindcss" já está vinculado à biblioteca "tailwindcss"',
+    );
+    expect(repository.findLibraryByPackage).toHaveBeenCalledWith(
+      "npm",
+      "tailwindcss",
+    );
+    expect(provider.getPackage).not.toHaveBeenCalled();
+  });
+
+  it("vincular de novo ao mesmo pacote é permitido (atualiza os dados)", async () => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue(linked),
+      findLibraryByPackage: vi.fn().mockResolvedValue(linked),
+    });
+
+    await linkLibraryPackage(repository, fakeProvider(), {
+      libraryId: "library-1",
+      ecosystem: "npm",
+      packageName: "tailwindcss",
+    });
+
+    expect(repository.updateLibraryPackage).toHaveBeenCalledOnce();
+  });
+
+  it("erros do provider (ex: pacote não encontrado) sobem sem gravar nada", async () => {
+    const repository = fakeRepository();
+    const provider = {
+      getPackage: vi
+        .fn()
+        .mockRejectedValue(new NpmPackageNotFoundError("nao-existe")),
+    };
+
+    await expect(
+      linkLibraryPackage(repository, provider, {
+        libraryId: "library-1",
+        ecosystem: "npm",
+        packageName: "nao-existe",
+      }),
+    ).rejects.toBeInstanceOf(NpmPackageNotFoundError);
+    expect(repository.updateLibraryPackage).not.toHaveBeenCalled();
+  });
+
+  it("corrida: o unique do banco (23505) vira LibraryPackageAlreadyLinkedError", async () => {
+    const repository = fakeRepository({
+      updateLibraryPackage: vi
+        .fn()
+        .mockRejectedValue(
+          Object.assign(new Error("duplicate"), { code: "23505" }),
+        ),
+    });
+
+    const error = await linkLibraryPackage(repository, fakeProvider(), {
+      libraryId: "library-1",
+      ecosystem: "npm",
+      packageName: "tailwindcss",
+    }).catch((e) => e);
+
+    expect(error).toBeInstanceOf(LibraryPackageAlreadyLinkedError);
+    expect(error.message).toBe(
+      'O pacote "tailwindcss" já está vinculado a outra biblioteca',
+    );
+  });
+});
+
+describe("refreshLibraryPackage", () => {
+  it("rebusca o pacote vinculado e grava só os metadados (não mexe em updatedAt)", async () => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue(linked),
+    });
+    const provider = fakeProvider();
+
+    await refreshLibraryPackage(repository, provider, "library-1");
+
+    expect(provider.getPackage).toHaveBeenCalledWith("tailwindcss");
+    const [, data, options] = vi.mocked(repository.updateLibraryPackage).mock
+      .calls[0];
+    expect(data).toMatchObject({
+      ecosystem: "npm",
+      packageName: "tailwindcss",
+      latestVersion: "4.1.0",
+    });
+    expect(options).toEqual({ touchUpdatedAt: false });
+  });
+
+  it("sem vínculo: LibraryPackageNotLinkedError sem consultar o npm", async () => {
+    const repository = fakeRepository();
+    const provider = fakeProvider();
+
+    await expect(
+      refreshLibraryPackage(repository, provider, "library-1"),
+    ).rejects.toBeInstanceOf(LibraryPackageNotLinkedError);
+    expect(provider.getPackage).not.toHaveBeenCalled();
+  });
+
+  it("biblioteca inexistente: LibraryNotFoundError", async () => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue(undefined),
+    });
+
+    await expect(
+      refreshLibraryPackage(repository, fakeProvider(), "x"),
+    ).rejects.toBeInstanceOf(LibraryNotFoundError);
+  });
+});
+
+describe("unlinkLibraryPackage", () => {
+  it("limpa o vínculo e todos os metadados", async () => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue(linked),
+    });
+
+    await unlinkLibraryPackage(repository, "library-1");
+
+    expect(repository.updateLibraryPackage).toHaveBeenCalledWith(
+      "library-1",
+      unlinked,
+      { touchUpdatedAt: true },
+    );
+  });
+
+  it("biblioteca inexistente: LibraryNotFoundError", async () => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue(undefined),
+    });
+
+    await expect(unlinkLibraryPackage(repository, "x")).rejects.toBeInstanceOf(
+      LibraryNotFoundError,
+    );
+  });
+});
+
+describe("toLibraryResponse", () => {
+  it("sem vínculo: package null e sem as colunas soltas", () => {
+    const response = toLibraryResponse(library);
+
+    expect(response).toEqual({
+      id: "library-1",
+      name: "tailwind css",
+      categoryId: null,
+      notes: null,
+      createdAt: date,
+      updatedAt: date,
+      package: null,
+    });
+  });
+
+  it("com vínculo: package com os metadados e checkedAt", () => {
+    expect(toLibraryResponse(linked).package).toEqual({
+      ecosystem: "npm",
+      name: "tailwindcss",
+      latestVersion: "4.0.0",
+      deprecated: null,
+      description: "A utility-first CSS framework",
+      license: "MIT",
+      homepageUrl: "https://tailwindcss.com",
+      repositoryUrl: "https://github.com/tailwindlabs/tailwindcss",
+      checkedAt: new Date("2026-11-01T00:00:00Z"),
+    });
+  });
+
+  it("registro sem as colunas de pacote (ex: vindo de outra consulta) vira package null", () => {
+    const { ecosystem, packageName, ...withoutPackage } = linked;
+    void ecosystem;
+    void packageName;
+
+    expect(toLibraryResponse(withoutPackage).package).toBeNull();
+  });
+});

@@ -203,6 +203,85 @@ describe("createLibrariesRepository", () => {
     });
   });
 
+  describe("findLibraryByPackage", () => {
+    it("busca a biblioteca vinculada a um pacote (ecosystem + nome)", async () => {
+      const { db, where } = fakeDbForSelectWithLimit([library]);
+
+      const repository = createLibrariesRepository(db);
+      const result = await repository.findLibraryByPackage(
+        "npm",
+        "drizzle-orm",
+      );
+
+      expect(result).toEqual(library);
+      expect(where).toHaveBeenCalledOnce();
+    });
+
+    it("retorna undefined quando nenhuma biblioteca está vinculada ao pacote", async () => {
+      const { db } = fakeDbForSelectWithLimit([]);
+
+      const repository = createLibrariesRepository(db);
+
+      expect(
+        await repository.findLibraryByPackage("npm", "nada"),
+      ).toBeUndefined();
+    });
+  });
+
+  describe("updateLibraryPackage", () => {
+    const packageData = {
+      ecosystem: "npm",
+      packageName: "drizzle-orm",
+      latestVersion: "0.45.2",
+      deprecated: null,
+      packageDescription: "ORM",
+      license: "Apache-2.0",
+      homepageUrl: "https://orm.drizzle.team",
+      repositoryUrl: "https://github.com/drizzle-team/drizzle-orm",
+      packageCheckedAt: new Date("2026-12-01T00:00:00Z"),
+    };
+
+    it("grava as colunas do pacote e mexe em updatedAt quando pedido (vincular/desvincular)", async () => {
+      const { db, set } = fakeDbForUpdate([{ ...library, ...packageData }]);
+
+      const repository = createLibrariesRepository(db);
+      const result = await repository.updateLibraryPackage(
+        "library-1",
+        packageData,
+        { touchUpdatedAt: true },
+      );
+
+      expect(result).toMatchObject(packageData);
+      expect(set).toHaveBeenCalledWith({
+        ...packageData,
+        updatedAt: expect.any(Date),
+      });
+    });
+
+    it("sem touchUpdatedAt (verificar) não mexe em updatedAt", async () => {
+      const { db, set } = fakeDbForUpdate([{ ...library, ...packageData }]);
+
+      const repository = createLibrariesRepository(db);
+      await repository.updateLibraryPackage("library-1", packageData, {
+        touchUpdatedAt: false,
+      });
+
+      expect(set).toHaveBeenCalledWith(packageData);
+    });
+
+    it("retorna undefined quando a biblioteca não existe", async () => {
+      const { db } = fakeDbForUpdate([]);
+
+      const repository = createLibrariesRepository(db);
+
+      expect(
+        await repository.updateLibraryPackage("x", packageData, {
+          touchUpdatedAt: true,
+        }),
+      ).toBeUndefined();
+    });
+  });
+
   describe("updateLibrary", () => {
     it("atualiza os campos informados e retorna a biblioteca atualizada", async () => {
       const updated = { ...library, notes: "nota atualizada" };

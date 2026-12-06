@@ -8,12 +8,43 @@ import {
 } from "../services/libraries.service";
 import { createLibrariesRepository } from "../repositories/libraries.repository";
 import { createCategoriesRepository } from "../repositories/categories.repository";
+import { toLibraryResponse } from "../services/library-package.service";
 import { createAuthenticateMiddleware } from "../middleware/authenticate";
 import type { AuthConfig } from "../config/env";
 
 const libraryParamsSchema = z.object({
   id: z.string().min(1).describe("Identificador (UUID) da biblioteca."),
 });
+
+const packageResponseSchema = z
+  .object({
+    ecosystem: z.string().describe("Ecossistema do pacote (`npm`)."),
+    name: z
+      .string()
+      .describe("Nome do pacote no registry (ex: `tailwindcss`)."),
+    latestVersion: z
+      .string()
+      .nullable()
+      .describe("Versão mais recente na última verificação."),
+    deprecated: z
+      .string()
+      .nullable()
+      .describe(
+        "Mensagem de deprecated do npm, ou null se não está depreciado.",
+      ),
+    description: z.string().nullable().describe("Descrição do pacote."),
+    license: z.string().nullable().describe("Licença (ex: `MIT`)."),
+    homepageUrl: z.string().nullable().describe("Link da documentação."),
+    repositoryUrl: z.string().nullable().describe("Link do repositório."),
+    checkedAt: z
+      .date()
+      .nullable()
+      .describe("Quando os metadados foram buscados no registry."),
+  })
+  .nullable()
+  .describe(
+    "Pacote vinculado no registry com os metadados guardados, ou null sem vínculo.",
+  );
 
 const libraryResponseSchema = z.object({
   id: z.string().describe("Identificador (UUID) da biblioteca."),
@@ -32,7 +63,11 @@ const libraryResponseSchema = z.object({
   updatedAt: z
     .date()
     .describe("Data/hora da última atualização da biblioteca."),
+  package: packageResponseSchema,
 });
+
+// mesma resposta nas rotas de vínculo (PUT/refresh/DELETE /libraries/:id/package)
+export { libraryResponseSchema as libraryWithPackageResponseSchema };
 
 const errorResponseSchema = z.object({
   error: z.string().describe("Mensagem de erro legível."),
@@ -82,7 +117,7 @@ export const librariesGetRoute: FastifyPluginAsyncZod<
           getLibrariesRepository(),
           request.params.id,
         );
-        return reply.status(200).send(library);
+        return reply.status(200).send(toLibraryResponse(library));
       } catch (error) {
         if (error instanceof LibraryNotFoundError) {
           return reply.status(404).send({ error: error.message });
