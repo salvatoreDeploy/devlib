@@ -36,6 +36,56 @@ function fakeLibrariesRepository(
 }
 
 describe("GET /libraries/:id", () => {
+  it("inclui o bloco package: null sem vínculo, objeto com vínculo", async () => {
+    const base = {
+      id: "library-1",
+      name: "tailwind css",
+      categoryId: null,
+      notes: null,
+      createdAt: new Date("2026-09-03T00:00:00Z"),
+      updatedAt: new Date("2026-09-03T00:00:00Z"),
+    };
+    const linkedLibrary = {
+      ...base,
+      ecosystem: "npm",
+      packageName: "tailwindcss",
+      latestVersion: "4.1.0",
+      deprecated: null,
+      packageDescription: null,
+      license: "MIT",
+      homepageUrl: "https://tailwindcss.com",
+      repositoryUrl: null,
+      packageCheckedAt: new Date("2026-12-01T00:00:00Z"),
+    };
+    const findLibraryById = vi
+      .fn()
+      .mockResolvedValueOnce(base)
+      .mockResolvedValueOnce(linkedLibrary);
+    const app = buildServer({
+      librariesRepository: fakeLibrariesRepository({ findLibraryById }),
+      authConfig: fakeAuthConfig,
+    });
+    const get = () =>
+      app.inject({
+        method: "GET",
+        url: "/libraries/library-1",
+        headers: { authorization: authHeader() },
+      });
+
+    expect((await get()).json().package).toBeNull();
+    expect((await get()).json().package).toEqual({
+      ecosystem: "npm",
+      name: "tailwindcss",
+      latestVersion: "4.1.0",
+      deprecated: null,
+      description: null,
+      license: "MIT",
+      homepageUrl: "https://tailwindcss.com",
+      repositoryUrl: null,
+      checkedAt: "2026-12-01T00:00:00.000Z",
+    });
+  });
+
   it("retorna 200 com a biblioteca quando existe", async () => {
     const library = {
       id: "library-1",

@@ -63,6 +63,18 @@ import {
   type LibrariesGetRouteOptions,
 } from "./routes/libraries-get.route";
 import {
+  librariesPackageLinkRoute,
+  type LibrariesPackageLinkRouteOptions,
+} from "./routes/libraries-package-link.route";
+import {
+  librariesPackageRefreshRoute,
+  type LibrariesPackageRefreshRouteOptions,
+} from "./routes/libraries-package-refresh.route";
+import {
+  librariesPackageUnlinkRoute,
+  type LibrariesPackageUnlinkRouteOptions,
+} from "./routes/libraries-package-unlink.route";
+import {
   librariesUpdateRoute,
   type LibrariesUpdateRouteOptions,
 } from "./routes/libraries-update.route";
@@ -148,6 +160,9 @@ export type BuildServerDeps = RegisterRouteOptions &
   LibrariesCreateRouteOptions &
   LibrariesListRouteOptions &
   LibrariesGetRouteOptions &
+  LibrariesPackageLinkRouteOptions &
+  LibrariesPackageRefreshRouteOptions &
+  LibrariesPackageUnlinkRouteOptions &
   LibrariesUpdateRouteOptions &
   LibrariesDeleteRouteOptions &
   CategoriesListRouteOptions &
@@ -289,6 +304,9 @@ export function buildServer(deps: BuildServerDeps = {}) {
   app.register(librariesListRoute, deps);
   app.register(librariesCatalogRoute, deps);
   app.register(librariesGetRoute, deps);
+  app.register(librariesPackageLinkRoute, deps);
+  app.register(librariesPackageRefreshRoute, deps);
+  app.register(librariesPackageUnlinkRoute, deps);
   app.register(librariesUpdateRoute, deps);
   app.register(librariesDeleteRoute, deps);
   app.register(categoriesListRoute, deps);

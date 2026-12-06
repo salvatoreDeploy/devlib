@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { libraries, projectLibraries } from "@devlib/db";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
@@ -15,6 +15,21 @@ export type LibraryRecord = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+// vínculo com o pacote no registry + metadados guardados (Sprint 6)
+export type LibraryPackageColumns = {
+  ecosystem: string | null;
+  packageName: string | null;
+  latestVersion: string | null;
+  deprecated: string | null;
+  packageDescription: string | null;
+  license: string | null;
+  homepageUrl: string | null;
+  repositoryUrl: string | null;
+  packageCheckedAt: Date | null;
+};
+
+export type LibraryDetailRecord = LibraryRecord & LibraryPackageColumns;
 
 export type ProjectLibraryRecord = LibraryRecord & {
   version: string | null;
@@ -33,7 +48,18 @@ export type LibrariesRepository = {
     notes?: string | null;
   }): Promise<LibraryRecord>;
   findLibraries(): Promise<LibraryRecord[]>;
-  findLibraryById(id: string): Promise<LibraryRecord | undefined>;
+  findLibraryById(id: string): Promise<LibraryDetailRecord | undefined>;
+  findLibraryByPackage(
+    ecosystem: string,
+    packageName: string,
+  ): Promise<LibraryDetailRecord | undefined>;
+  // touchUpdatedAt: vincular/desvincular mudam a biblioteca; "verificar" só
+  // renova os metadados (package_checked_at já registra quando)
+  updateLibraryPackage(
+    id: string,
+    data: LibraryPackageColumns,
+    options: { touchUpdatedAt: boolean },
+  ): Promise<LibraryDetailRecord | undefined>;
   findLibraryByName(name: string): Promise<LibraryRecord | undefined>;
   findLibrariesByNames(names: string[]): Promise<LibraryRecord[]>;
   updateLibrary(
@@ -91,6 +117,31 @@ export function createLibrariesRepository(db: DbClient): LibrariesRepository {
       }
 
       return db.select().from(libraries).where(inArray(libraries.name, names));
+    },
+
+    async findLibraryByPackage(ecosystem, packageName) {
+      const rows = await db
+        .select()
+        .from(libraries)
+        .where(
+          and(
+            eq(libraries.ecosystem, ecosystem),
+            eq(libraries.packageName, packageName),
+          ),
+        )
+        .limit(1);
+
+      return rows[0];
+    },
+
+    async updateLibraryPackage(id, data, { touchUpdatedAt }) {
+      const rows = await db
+        .update(libraries)
+        .set(touchUpdatedAt ? { ...data, updatedAt: new Date() } : data)
+        .where(eq(libraries.id, id))
+        .returning();
+
+      return rows[0];
     },
 
     async updateLibrary(id, data) {
