@@ -1,10 +1,12 @@
 import type {
   LibrariesRepository,
-  LibraryRecord,
+  LibraryDetailRecord,
+  LibraryPackageColumns,
 } from "../repositories/libraries.repository";
 import type { ProjectLibrariesRepository as ProjectLibrariesDataRepository } from "../repositories/project-libraries.repository";
 import type { ProjectRecord } from "../repositories/projects.repository";
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from "../repositories/pg-errors";
+import { isValidNpmPackageName } from "../providers/npm.provider";
 import { ProjectNotFoundError } from "./projects.service";
 
 export { ProjectNotFoundError };
@@ -12,7 +14,11 @@ export { ProjectNotFoundError };
 // o que a importação lê e grava — tudo isso roda dentro da transação
 export type ImportLibrariesRepository = Pick<
   LibrariesRepository,
-  "findLibrariesByNames" | "findLibrariesByProjectId" | "insertLibrary"
+  | "findLibrariesByNames"
+  | "findLibrariesByProjectId"
+  | "insertLibrary"
+  | "findLibrariesByPackages"
+  | "updateLibraryPackage"
 > &
   Pick<
     ProjectLibrariesDataRepository,
@@ -53,11 +59,17 @@ export type ImportReportItem = {
   libraryId: string | null;
   // versão atual no projeto (null quando não associada ou sem versão)
   previousVersion: string | null;
+  // vincula (ou vinculou) a biblioteca ao pacote npm de mesmo nome
+  linkPackage: boolean;
+};
+
+export type ImportSummary = Record<ImportAction, number> & {
+  linkPackage: number;
 };
 
 export type ImportReport = {
   dryRun: boolean;
-  summary: Record<ImportAction, number>;
+  summary: ImportSummary;
   items: ImportReportItem[];
 };
 
@@ -69,6 +81,38 @@ export type ImportLibrariesInput = {
   dryRun: boolean;
 };
 
+// A importação vem de um package.json: o nome do item é o nome do pacote npm.
+// Vincula (sem buscar metadados — a verificação é o botão) as bibliotecas que
+// cria e as existentes sem vínculo, exceto quando o nome não é um nome npm
+// válido ou o pacote já pertence a outra biblioteca (o índice único
+// abortaria a importação inteira).
+export const IMPORT_ECOSYSTEM = "npm";
+
+async function namesToLink(
+  repository: ImportLibrariesRepository,
+  items: ImportItemInput[],
+  catalogByName: Map<string, LibraryDetailRecord>,
+): Promise<Set<string>> {
+  const candidates = items
+    .map((item) => item.name)
+    .filter(
+      (name) =>
+        !catalogByName.get(name)?.packageName && isValidNpmPackageName(name),
+    );
+
+  if (candidates.length === 0) {
+    return new Set();
+  }
+
+  const taken = new Set(
+    (
+      await repository.findLibrariesByPackages(IMPORT_ECOSYSTEM, candidates)
+    ).map((library) => library.packageName),
+  );
+
+  return new Set(candidates.filter((name) => !taken.has(name)));
+}
+
 async function classify(
   repository: ImportLibrariesRepository,
   projectId: string,
@@ -79,16 +123,18 @@ async function classify(
     repository.findLibrariesByProjectId(projectId),
   ]);
 
-  const catalogByName = new Map<string, LibraryRecord>(
+  const catalogByName = new Map<string, LibraryDetailRecord>(
     catalog.map((library) => [library.name, library]),
   );
   const versionByLibraryId = new Map(
     projectLibraries.map((library) => [library.id, library.version]),
   );
+  const toLink = await namesToLink(repository, items, catalogByName);
 
   return items.map(({ name, version }) => {
     const informed = version ?? null;
     const library = catalogByName.get(name);
+    const linkPackage = toLink.has(name);
 
     if (!library) {
       return {
@@ -97,6 +143,7 @@ async function classify(
         action: "create",
         libraryId: null,
         previousVersion: null,
+        linkPackage,
       };
     }
 
@@ -107,6 +154,7 @@ async function classify(
         action: "associate",
         libraryId: library.id,
         previousVersion: null,
+        linkPackage,
       };
     }
 
@@ -123,8 +171,24 @@ async function classify(
       action,
       libraryId: library.id,
       previousVersion,
+      linkPackage,
     };
   });
+}
+
+// só o vínculo: metadados e package_checked_at nulos até o "Verificar"
+function linkOnly(packageName: string): LibraryPackageColumns {
+  return {
+    ecosystem: IMPORT_ECOSYSTEM,
+    packageName,
+    latestVersion: null,
+    deprecated: null,
+    packageDescription: null,
+    license: null,
+    homepageUrl: null,
+    repositoryUrl: null,
+    packageCheckedAt: null,
+  };
 }
 
 async function apply(
@@ -140,8 +204,22 @@ async function apply(
 
     if (item.action === "create") {
       // criada sem categoria — categoria não faz parte da importação
-      const library = await repository.insertLibrary({ name: item.name });
+      const library = await repository.insertLibrary(
+        item.linkPackage
+          ? {
+              name: item.name,
+              ecosystem: IMPORT_ECOSYSTEM,
+              packageName: item.name,
+            }
+          : { name: item.name },
+      );
       libraryId = library.id;
+    } else if (item.linkPackage) {
+      await repository.updateLibraryPackage(
+        libraryId as string,
+        linkOnly(item.name),
+        { touchUpdatedAt: true },
+      );
     }
 
     if (item.action === "create" || item.action === "associate") {
@@ -166,15 +244,19 @@ async function apply(
 }
 
 function toReport(dryRun: boolean, items: ImportReportItem[]): ImportReport {
-  const summary: Record<ImportAction, number> = {
+  const summary: ImportSummary = {
     create: 0,
     associate: 0,
     updateVersion: 0,
     unchanged: 0,
+    linkPackage: 0,
   };
 
   for (const item of items) {
     summary[item.action] += 1;
+    if (item.linkPackage) {
+      summary.linkPackage += 1;
+    }
   }
 
   return { dryRun, summary, items };

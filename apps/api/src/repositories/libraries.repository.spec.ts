@@ -106,6 +106,25 @@ describe("createLibrariesRepository", () => {
         notes: "ORM leve, migrations explícitas",
       });
     });
+
+    it("insere já vinculada ao pacote quando ecosystem + packageName vêm (importação)", async () => {
+      const { db, values } = fakeDbForInsert(library);
+
+      const repository = createLibrariesRepository(db);
+      await repository.insertLibrary({
+        name: "drizzle-orm",
+        ecosystem: "npm",
+        packageName: "drizzle-orm",
+      });
+
+      expect(values).toHaveBeenCalledWith({
+        name: "drizzle-orm",
+        categoryId: null,
+        notes: null,
+        ecosystem: "npm",
+        packageName: "drizzle-orm",
+      });
+    });
   });
 
   describe("findLibraries", () => {
@@ -199,6 +218,44 @@ describe("createLibrariesRepository", () => {
       const result = await repository.findLibrariesByNames([]);
 
       expect(result).toEqual([]);
+      expect(select).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("findLibrariesByPackages", () => {
+    function fakeDbForSelectWhere(rows: unknown[]) {
+      const where = vi.fn().mockResolvedValue(rows);
+      const from = vi.fn().mockReturnValue({ where });
+      const select = vi.fn().mockReturnValue({ from });
+
+      return { db: { select } as unknown as DbClient, select, where };
+    }
+
+    it("retorna as bibliotecas vinculadas a algum dos pacotes do ecossistema numa query só", async () => {
+      const linked = {
+        ...library,
+        ecosystem: "npm",
+        packageName: "drizzle-orm",
+      };
+      const { db, select, where } = fakeDbForSelectWhere([linked]);
+
+      const repository = createLibrariesRepository(db);
+      const result = await repository.findLibrariesByPackages("npm", [
+        "drizzle-orm",
+        "zod",
+      ]);
+
+      expect(result).toEqual([linked]);
+      expect(select).toHaveBeenCalledOnce();
+      expect(where).toHaveBeenCalledOnce();
+    });
+
+    it("com lista vazia devolve [] sem consultar o banco", async () => {
+      const { db, select } = fakeDbForSelectWhere([]);
+
+      const repository = createLibrariesRepository(db);
+
+      expect(await repository.findLibrariesByPackages("npm", [])).toEqual([]);
       expect(select).not.toHaveBeenCalled();
     });
   });

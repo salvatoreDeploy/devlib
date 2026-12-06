@@ -87,8 +87,13 @@ const importReportSchema = z.object({
       associate: z.number(),
       updateVersion: z.number(),
       unchanged: z.number(),
+      linkPackage: z
+        .number()
+        .describe(
+          "Quantos itens vinculam (ou vincularam) a biblioteca ao npm.",
+        ),
     })
-    .describe("Quantidade de itens por ação."),
+    .describe("Quantidade de itens por ação e de vínculos com o npm."),
   items: z.array(
     z.object({
       name: z.string().describe("Nome da biblioteca."),
@@ -108,6 +113,11 @@ const importReportSchema = z.object({
         .nullable()
         .describe(
           "Versão atual no projeto antes da importação, ou null quando não associada/sem versão.",
+        ),
+      linkPackage: z
+        .boolean()
+        .describe(
+          'true: a biblioteca é (no dryRun, será) vinculada ao pacote npm de mesmo nome, sem buscar metadados (`package.checkedAt` fica null até o "Verificar"). false: já tinha vínculo, o nome não é um nome npm válido ou o pacote já pertence a outra biblioteca.',
         ),
     }),
   ),
@@ -164,7 +174,7 @@ export const projectsLibrariesImportRoute: FastifyPluginAsyncZod<
         tags: ["Projects"],
         summary: "Importa uma lista de bibliotecas para o projeto",
         description:
-          "Recebe uma lista genérica `{ name, version? }[]` (ex: gerada a partir de um `package.json` pelo web) e, por item: cria a biblioteca no catálogo se não existir (sem categoria), associa ao projeto se ainda não estiver associada, ou atualiza a versão da associação existente. Com `dryRun: true` só devolve a classificação, sem gravar nada; sem `dryRun`, aplica tudo numa única transação (ou nada) e devolve o mesmo relatório. Responde 404 se o projeto não existir ou não pertencer ao usuário autenticado, e 409 se outra requisição alterar o catálogo/projeto no meio da importação.",
+          "Recebe uma lista genérica `{ name, version? }[]` (ex: gerada a partir de um `package.json` pelo web) e, por item: cria a biblioteca no catálogo se não existir (sem categoria), associa ao projeto se ainda não estiver associada, ou atualiza a versão da associação existente. Também vincula ao npm, pelo nome do item e sem consultar o registry, as bibliotecas que cria e as existentes sem vínculo (exceto nome npm inválido ou pacote já vinculado a outra biblioteca). Com `dryRun: true` só devolve a classificação, sem gravar nada; sem `dryRun`, aplica tudo numa única transação (ou nada) e devolve o mesmo relatório. Responde 404 se o projeto não existir ou não pertencer ao usuário autenticado, e 409 se outra requisição alterar o catálogo/projeto no meio da importação.",
         security: [{ bearerAuth: [] }],
         params: projectParamsSchema,
         body: importBodySchema,

@@ -18,6 +18,18 @@ const project = {
   updatedAt: date,
 };
 
+const unlinked = {
+  ecosystem: null,
+  packageName: null,
+  latestVersion: null,
+  deprecated: null,
+  packageDescription: null,
+  license: null,
+  homepageUrl: null,
+  repositoryUrl: null,
+  packageCheckedAt: null,
+};
+
 function catalogLibrary(id: string, name: string) {
   return {
     id,
@@ -26,12 +38,29 @@ function catalogLibrary(id: string, name: string) {
     notes: null,
     createdAt: date,
     updatedAt: date,
+    ...unlinked,
+  };
+}
+
+function linkedTo(library: ReturnType<typeof catalogLibrary>, pkg: string) {
+  return {
+    ...library,
+    ecosystem: "npm",
+    packageName: pkg,
+    latestVersion: "1.0.0",
+    packageCheckedAt: date,
   };
 }
 
 function projectLibraryRow(id: string, name: string, version: string | null) {
+  // findLibrariesByProjectId não traz as colunas de pacote
   return {
-    ...catalogLibrary(id, name),
+    id,
+    name,
+    categoryId: null,
+    notes: null,
+    createdAt: date,
+    updatedAt: date,
     version,
     projectCategoryId: null,
   };
@@ -69,6 +98,8 @@ function fakeRepository(overrides: Partial<Fakes> = {}) {
       .mockImplementation(async ({ name }: { name: string }) =>
         catalogLibrary(`library-${name}`, name),
       ),
+    findLibrariesByPackages: vi.fn().mockResolvedValue([]),
+    updateLibraryPackage: vi.fn().mockImplementation(async () => ({})),
     insertProjectLibrary: vi.fn().mockImplementation(async (data) => ({
       id: `pl-${data.libraryId}`,
       ...data,
@@ -109,7 +140,13 @@ describe("importLibrariesToProject", () => {
 
       expect(report).toEqual({
         dryRun: true,
-        summary: { create: 1, associate: 1, updateVersion: 1, unchanged: 1 },
+        summary: {
+          create: 1,
+          associate: 1,
+          updateVersion: 1,
+          unchanged: 1,
+          linkPackage: 4,
+        },
         items: [
           {
             name: "fastify",
@@ -117,6 +154,7 @@ describe("importLibrariesToProject", () => {
             action: "create",
             libraryId: null,
             previousVersion: null,
+            linkPackage: true,
           },
           {
             name: "vitest",
@@ -124,6 +162,7 @@ describe("importLibrariesToProject", () => {
             action: "associate",
             libraryId: "library-vitest",
             previousVersion: null,
+            linkPackage: true,
           },
           {
             name: "react",
@@ -131,6 +170,7 @@ describe("importLibrariesToProject", () => {
             action: "updateVersion",
             libraryId: "library-react",
             previousVersion: "^18.2.0",
+            linkPackage: true,
           },
           {
             name: "zod",
@@ -138,6 +178,7 @@ describe("importLibrariesToProject", () => {
             action: "unchanged",
             libraryId: "library-zod",
             previousVersion: "^3.25.0",
+            linkPackage: true,
           },
         ],
       });
@@ -152,6 +193,7 @@ describe("importLibrariesToProject", () => {
       expect(inner.insertLibrary).not.toHaveBeenCalled();
       expect(inner.insertProjectLibrary).not.toHaveBeenCalled();
       expect(inner.updateProjectLibrary).not.toHaveBeenCalled();
+      expect(inner.updateLibraryPackage).not.toHaveBeenCalled();
     });
 
     it("item sem version já associado com versão é 'unchanged' — não apaga a versão existente", async () => {
@@ -170,6 +212,7 @@ describe("importLibrariesToProject", () => {
           action: "unchanged",
           libraryId: "library-react",
           previousVersion: "^18.2.0",
+          linkPackage: true,
         },
       ]);
     });
@@ -229,6 +272,7 @@ describe("importLibrariesToProject", () => {
         associate: 1,
         updateVersion: 1,
         unchanged: 1,
+        linkPackage: 4,
       });
       expect(report.items.map((item) => [item.name, item.libraryId])).toEqual([
         ["fastify", "library-fastify"],
@@ -239,7 +283,11 @@ describe("importLibrariesToProject", () => {
 
       // nova no catálogo: criada sem categoria e associada
       expect(inner.insertLibrary).toHaveBeenCalledOnce();
-      expect(inner.insertLibrary).toHaveBeenCalledWith({ name: "fastify" });
+      expect(inner.insertLibrary).toHaveBeenCalledWith({
+        name: "fastify",
+        ecosystem: "npm",
+        packageName: "fastify",
+      });
       expect(inner.insertProjectLibrary).toHaveBeenCalledWith({
         projectId: "project-1",
         libraryId: "library-fastify",
@@ -315,6 +363,149 @@ describe("importLibrariesToProject", () => {
       await expect(
         importLibrariesToProject(repository, { ...input, dryRun: false }),
       ).rejects.toBe(boom);
+    });
+  });
+
+  describe("vínculo com o npm pelo nome", () => {
+    it("vincula as que cria e as existentes sem vínculo, sem buscar metadados", async () => {
+      const { repository, inner } = fakeRepository();
+
+      const report = await importLibrariesToProject(repository, {
+        ...input,
+        dryRun: false,
+      });
+
+      expect(report.items.every((item) => item.linkPackage)).toBe(true);
+      // existentes (associar, atualizar versão e sem mudança): só o vínculo,
+      // metadados e package_checked_at ficam nulos até o "Verificar"
+      expect(inner.updateLibraryPackage).toHaveBeenCalledTimes(3);
+      for (const id of ["library-vitest", "library-react", "library-zod"]) {
+        expect(inner.updateLibraryPackage).toHaveBeenCalledWith(
+          id,
+          { ...unlinked, ecosystem: "npm", packageName: id.slice(8) },
+          { touchUpdatedAt: true },
+        );
+      }
+      // conflito checado só para quem seria vinculado, numa query
+      expect(inner.findLibrariesByPackages).toHaveBeenCalledOnce();
+      expect(inner.findLibrariesByPackages).toHaveBeenCalledWith("npm", [
+        "fastify",
+        "vitest",
+        "react",
+        "zod",
+      ]);
+    });
+
+    it("biblioteca já vinculada (mesmo a outro pacote) fica como está", async () => {
+      const { repository, inner } = fakeRepository({
+        findLibrariesByNames: vi
+          .fn()
+          .mockResolvedValue([
+            linkedTo(react, "react"),
+            linkedTo(zod, "zod-legacy"),
+            vitest,
+          ]),
+      });
+
+      const report = await importLibrariesToProject(repository, {
+        ...input,
+        dryRun: false,
+      });
+
+      expect(report.items.map((item) => [item.name, item.linkPackage])).toEqual(
+        [
+          ["fastify", true],
+          ["vitest", true],
+          ["react", false],
+          ["zod", false],
+        ],
+      );
+      expect(report.summary.linkPackage).toBe(2);
+      expect(inner.findLibrariesByPackages).toHaveBeenCalledWith("npm", [
+        "fastify",
+        "vitest",
+      ]);
+      expect(inner.updateLibraryPackage).toHaveBeenCalledOnce();
+      expect(inner.updateLibraryPackage).toHaveBeenCalledWith(
+        "library-vitest",
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
+    it("não vincula quando o pacote já pertence a outra biblioteca (evita o 409 do índice único)", async () => {
+      const tailwind = linkedTo(
+        catalogLibrary("library-tw", "Tailwind CSS"),
+        "fastify",
+      );
+      const { repository, inner } = fakeRepository({
+        findLibrariesByPackages: vi.fn().mockResolvedValue([tailwind]),
+      });
+
+      const report = await importLibrariesToProject(repository, {
+        ...input,
+        items: [{ name: "fastify", version: "^5.0.0" }],
+        dryRun: false,
+      });
+
+      expect(report.items[0]).toMatchObject({
+        action: "create",
+        linkPackage: false,
+      });
+      expect(inner.insertLibrary).toHaveBeenCalledWith({ name: "fastify" });
+    });
+
+    it("não vincula nome que não é um nome de pacote npm válido", async () => {
+      const { repository, inner } = fakeRepository({
+        findLibrariesByNames: vi.fn().mockResolvedValue([]),
+      });
+
+      const report = await importLibrariesToProject(repository, {
+        ...input,
+        items: [{ name: "Tailwind CSS" }, { name: "@types/node" }],
+        dryRun: false,
+      });
+
+      expect(report.items.map((item) => [item.name, item.linkPackage])).toEqual(
+        [
+          ["Tailwind CSS", false],
+          ["@types/node", true],
+        ],
+      );
+      expect(inner.findLibrariesByPackages).toHaveBeenCalledWith("npm", [
+        "@types/node",
+      ]);
+      expect(inner.insertLibrary).toHaveBeenCalledWith({
+        name: "Tailwind CSS",
+      });
+    });
+
+    it("sem candidatos ao vínculo não consulta conflitos", async () => {
+      const { repository, inner } = fakeRepository({
+        findLibrariesByNames: vi
+          .fn()
+          .mockResolvedValue([linkedTo(react, "react")]),
+      });
+
+      await importLibrariesToProject(repository, {
+        ...input,
+        items: [{ name: "react" }],
+        dryRun: true,
+      });
+
+      expect(inner.findLibrariesByPackages).not.toHaveBeenCalled();
+    });
+
+    it("dryRun prevê o vínculo sem gravar", async () => {
+      const { repository, inner } = fakeRepository();
+
+      const report = await importLibrariesToProject(repository, {
+        ...input,
+        dryRun: true,
+      });
+
+      expect(report.summary.linkPackage).toBe(4);
+      expect(inner.updateLibraryPackage).not.toHaveBeenCalled();
     });
   });
 

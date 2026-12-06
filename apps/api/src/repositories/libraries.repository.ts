@@ -46,6 +46,9 @@ export type LibrariesRepository = {
     name: string;
     categoryId?: string | null;
     notes?: string | null;
+    // vínculo sem metadados (importação); vêm juntos ou nenhum
+    ecosystem?: string;
+    packageName?: string;
   }): Promise<LibraryRecord>;
   findLibraries(): Promise<LibraryRecord[]>;
   findLibraryById(id: string): Promise<LibraryDetailRecord | undefined>;
@@ -61,7 +64,11 @@ export type LibrariesRepository = {
     options: { touchUpdatedAt: boolean },
   ): Promise<LibraryDetailRecord | undefined>;
   findLibraryByName(name: string): Promise<LibraryRecord | undefined>;
-  findLibrariesByNames(names: string[]): Promise<LibraryRecord[]>;
+  findLibrariesByNames(names: string[]): Promise<LibraryDetailRecord[]>;
+  findLibrariesByPackages(
+    ecosystem: string,
+    packageNames: string[],
+  ): Promise<LibraryDetailRecord[]>;
   updateLibrary(
     id: string,
     data: { name?: string; categoryId?: string | null; notes?: string | null },
@@ -72,13 +79,14 @@ export type LibrariesRepository = {
 
 export function createLibrariesRepository(db: DbClient): LibrariesRepository {
   return {
-    async insertLibrary({ name, categoryId, notes }) {
+    async insertLibrary({ name, categoryId, notes, ecosystem, packageName }) {
       const rows = await db
         .insert(libraries)
         .values({
           name,
           categoryId: categoryId ?? null,
           notes: notes ?? null,
+          ...(ecosystem && packageName ? { ecosystem, packageName } : {}),
         })
         .returning();
 
@@ -117,6 +125,23 @@ export function createLibrariesRepository(db: DbClient): LibrariesRepository {
       }
 
       return db.select().from(libraries).where(inArray(libraries.name, names));
+    },
+
+    // conflitos do vínculo em lote (importação), numa query só
+    async findLibrariesByPackages(ecosystem, packageNames) {
+      if (packageNames.length === 0) {
+        return [];
+      }
+
+      return db
+        .select()
+        .from(libraries)
+        .where(
+          and(
+            eq(libraries.ecosystem, ecosystem),
+            inArray(libraries.packageName, packageNames),
+          ),
+        );
     },
 
     async findLibraryByPackage(ecosystem, packageName) {

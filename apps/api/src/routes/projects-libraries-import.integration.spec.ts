@@ -110,6 +110,7 @@ describe("importação de bibliotecas no projeto (Postgres real)", () => {
       associate: 1,
       updateVersion: 1,
       unchanged: 1,
+      linkPackage: 4,
     });
     expect(
       response.json().items.map((item: { action: string }) => item.action),
@@ -153,7 +154,94 @@ describe("importação de bibliotecas no projeto (Postgres real)", () => {
       associate: 0,
       updateVersion: 0,
       unchanged: 4,
+      linkPackage: 0,
     });
+  });
+
+  it("vincula ao npm pelo nome as que cria e as existentes sem vínculo, sem metadados; pacote de outra biblioteca fica de fora", async () => {
+    const { app, ana, project } = await setup();
+    // "Fastify Framework" já aponta pro pacote "fastify": o item "fastify"
+    // é criado sem vínculo em vez de abortar a importação no índice único
+    const owner = await insertLibrary("Fastify Framework");
+    await getTestDb()
+      .update(libraries)
+      .set({ ecosystem: "npm", packageName: "fastify" })
+      .where(eq(libraries.id, owner.id));
+
+    const response = await importLibraries(app, ana.accessToken, project.id, {
+      items: [...items, { name: "Tailwind CSS" }],
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(
+      response
+        .json()
+        .items.map((item: { name: string; linkPackage: boolean }) => [
+          item.name,
+          item.linkPackage,
+        ]),
+    ).toEqual([
+      ["fastify", false],
+      ["vitest", true],
+      ["react", true],
+      ["zod", true],
+      ["Tailwind CSS", false],
+    ]);
+
+    const rows = await getTestDb()
+      .select({
+        name: libraries.name,
+        ecosystem: libraries.ecosystem,
+        packageName: libraries.packageName,
+        latestVersion: libraries.latestVersion,
+        packageCheckedAt: libraries.packageCheckedAt,
+      })
+      .from(libraries)
+      .orderBy(libraries.name);
+    expect(rows).toEqual([
+      {
+        name: "Fastify Framework",
+        ecosystem: "npm",
+        packageName: "fastify",
+        latestVersion: null,
+        packageCheckedAt: null,
+      },
+      {
+        name: "Tailwind CSS",
+        ecosystem: null,
+        packageName: null,
+        latestVersion: null,
+        packageCheckedAt: null,
+      },
+      {
+        name: "fastify",
+        ecosystem: null,
+        packageName: null,
+        latestVersion: null,
+        packageCheckedAt: null,
+      },
+      {
+        name: "react",
+        ecosystem: "npm",
+        packageName: "react",
+        latestVersion: null,
+        packageCheckedAt: null,
+      },
+      {
+        name: "vitest",
+        ecosystem: "npm",
+        packageName: "vitest",
+        latestVersion: null,
+        packageCheckedAt: null,
+      },
+      {
+        name: "zod",
+        ecosystem: "npm",
+        packageName: "zod",
+        latestVersion: null,
+        packageCheckedAt: null,
+      },
+    ]);
   });
 
   it("item sem version não apaga a versão de uma associação existente", async () => {
