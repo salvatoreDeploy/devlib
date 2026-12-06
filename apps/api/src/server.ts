@@ -127,6 +127,10 @@ import {
   type ProjectsLibrariesImportRouteOptions,
 } from "./routes/projects-libraries-import.route";
 import {
+  projectsLibrariesRefreshRoute,
+  type ProjectsLibrariesRefreshRouteOptions,
+} from "./routes/projects-libraries-refresh.route";
+import {
   librariesProjectsListRoute,
   type LibrariesProjectsListRouteOptions,
 } from "./routes/libraries-projects-list.route";
@@ -176,6 +180,7 @@ export type BuildServerDeps = RegisterRouteOptions &
   ProjectsLibrariesUpdateRouteOptions &
   ProjectsLibrariesRemoveRouteOptions &
   ProjectsLibrariesImportRouteOptions &
+  ProjectsLibrariesRefreshRouteOptions &
   LibrariesProjectsListRouteOptions &
   LibrariesCatalogRouteOptions &
   UsersMeGetRouteOptions &
@@ -320,6 +325,7 @@ export function buildServer(deps: BuildServerDeps = {}) {
   app.register(projectsLibrariesUpdateRoute, deps);
   app.register(projectsLibrariesRemoveRoute, deps);
   app.register(projectsLibrariesImportRoute, deps);
+  app.register(projectsLibrariesRefreshRoute, deps);
   app.register(librariesProjectsListRoute, deps);
   app.register(usersMeGetRoute, deps);
   app.register(usersMeUpdateRoute, deps);

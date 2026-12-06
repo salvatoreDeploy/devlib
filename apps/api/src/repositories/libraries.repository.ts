@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { libraries, projectLibraries } from "@devlib/db";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
@@ -35,6 +35,14 @@ export type ProjectLibraryRecord = LibraryRecord & {
   version: string | null;
   // categoria da biblioteca neste projeto; categoryId continua sendo a global
   projectCategoryId: string | null;
+};
+
+// o mínimo pra verificar em lote as libs vinculadas de um projeto
+export type LinkedLibraryRecord = {
+  id: string;
+  name: string;
+  ecosystem: string;
+  packageName: string;
 };
 
 export type LibraryOverviewRecord = LibraryRecord & {
@@ -75,6 +83,9 @@ export type LibrariesRepository = {
   ): Promise<LibraryRecord | undefined>;
   deleteLibrary(id: string): Promise<void>;
   findLibrariesByProjectId(projectId: string): Promise<ProjectLibraryRecord[]>;
+  findLinkedLibrariesByProjectId(
+    projectId: string,
+  ): Promise<LinkedLibraryRecord[]>;
 };
 
 export function createLibrariesRepository(db: DbClient): LibrariesRepository {
@@ -198,6 +209,29 @@ export function createLibrariesRepository(db: DbClient): LibrariesRepository {
         .from(projectLibraries)
         .innerJoin(libraries, eq(projectLibraries.libraryId, libraries.id))
         .where(eq(projectLibraries.projectId, projectId));
+    },
+
+    // só vínculo npm por enquanto (único provider); o CHECK do schema garante
+    // ecosystem + package_name juntos
+    async findLinkedLibrariesByProjectId(projectId) {
+      const rows = await db
+        .select({
+          id: libraries.id,
+          name: libraries.name,
+          ecosystem: libraries.ecosystem,
+          packageName: libraries.packageName,
+        })
+        .from(projectLibraries)
+        .innerJoin(libraries, eq(projectLibraries.libraryId, libraries.id))
+        .where(
+          and(
+            eq(projectLibraries.projectId, projectId),
+            eq(libraries.ecosystem, "npm"),
+          ),
+        )
+        .orderBy(asc(libraries.name));
+
+      return rows as LinkedLibraryRecord[];
     },
   };
 }
