@@ -69,7 +69,7 @@ function renderForm() {
       />
     </QueryClientProvider>,
   );
-  return { onCancel, onSaved, invalidateSpy };
+  return { onCancel, onSaved, invalidateSpy, queryClient };
 }
 
 function nameInput() {
@@ -160,6 +160,39 @@ describe("EditLibraryForm", () => {
     ]) {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
     }
+  });
+
+  it("Salvar mantém o bloco package do detalhe no cache (a resposta do PATCH não traz o vínculo)", async () => {
+    const pkg = {
+      ecosystem: "npm",
+      name: "drizzle-orm",
+      latestVersion: "0.45.2",
+      deprecated: null,
+      description: null,
+      license: null,
+      homepageUrl: null,
+      repositoryUrl: null,
+      checkedAt: null,
+    };
+    vi.mocked(updateLibrary).mockResolvedValue({ ...library, name: "drizzle" });
+    const user = userEvent.setup();
+    const { queryClient, onSaved } = renderForm();
+    queryClient.setQueryData(["library", "library-1"], {
+      ...library,
+      package: pkg,
+    });
+
+    await user.clear(nameInput());
+    await user.type(nameInput(), "drizzle");
+    await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalled();
+    });
+    expect(queryClient.getQueryData(["library", "library-1"])).toMatchObject({
+      name: "drizzle",
+      package: pkg,
+    });
   });
 
   it("notas apagadas não são enviadas (a API ainda não aceita limpar)", async () => {

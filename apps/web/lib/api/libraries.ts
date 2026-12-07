@@ -15,6 +15,26 @@ export type Library = {
   updatedAt: string;
 };
 
+// pacote vinculado no registry + metadados guardados na última verificação
+// (checkedAt null = vinculada pela importação, nunca verificada)
+export type LibraryPackage = {
+  ecosystem: string;
+  name: string;
+  latestVersion: string | null;
+  deprecated: string | null;
+  description: string | null;
+  license: string | null;
+  homepageUrl: string | null;
+  repositoryUrl: string | null;
+  checkedAt: string | null;
+};
+
+// GET /libraries/:id e as rotas de pacote devolvem o bloco package; o PATCH
+// e as listagens, não
+export type LibraryDetail = Library & {
+  package: LibraryPackage | null;
+};
+
 export type UpdateLibraryInput = {
   name?: string;
   categoryId?: string;
@@ -83,6 +103,8 @@ export class UpdateLibraryError extends Error {}
 export class GetLibraryProjectsError extends Error {}
 export class GetLibrariesCatalogError extends Error {}
 export class GetCatalogFacetsError extends Error {}
+export class LinkLibraryPackageError extends Error {}
+export class RefreshLibraryPackageError extends Error {}
 
 export async function createLibrary(
   input: CreateLibraryInput,
@@ -104,7 +126,7 @@ export async function createLibrary(
   return body;
 }
 
-export async function getLibrary(id: string): Promise<Library> {
+export async function getLibrary(id: string): Promise<LibraryDetail> {
   const response = await authenticatedFetch(`/libraries/${id}`);
 
   const body = await response.json();
@@ -112,6 +134,46 @@ export async function getLibrary(id: string): Promise<Library> {
   if (!response.ok) {
     throw new GetLibraryError(
       body.error ?? "Não foi possível buscar a biblioteca",
+    );
+  }
+
+  return body;
+}
+
+export async function linkLibraryPackage(
+  id: string,
+  packageName: string,
+): Promise<LibraryDetail> {
+  const response = await authenticatedFetch(`/libraries/${id}/package`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ecosystem: "npm", packageName }),
+  });
+
+  const body = await response.json();
+
+  if (!response.ok) {
+    throw new LinkLibraryPackageError(
+      body.error ?? "Não foi possível vincular o pacote",
+    );
+  }
+
+  return body;
+}
+
+export async function refreshLibraryPackage(
+  id: string,
+): Promise<LibraryDetail> {
+  const response = await authenticatedFetch(
+    `/libraries/${id}/package/refresh`,
+    { method: "POST" },
+  );
+
+  const body = await response.json();
+
+  if (!response.ok) {
+    throw new RefreshLibraryPackageError(
+      body.error ?? "Não foi possível verificar o pacote",
     );
   }
 
@@ -195,4 +257,3 @@ export async function getCatalogFacets(): Promise<CatalogFacets> {
 
   return body;
 }
-
