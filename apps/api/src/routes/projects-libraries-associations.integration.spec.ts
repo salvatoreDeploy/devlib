@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { projectLibraries } from "@devlib/db";
+import { eq } from "drizzle-orm";
+import { libraries, projectLibraries } from "@devlib/db";
 import { buildServer } from "../server";
 import { createProjectsRepository } from "../repositories/projects.repository";
 import { createLibrariesRepository } from "../repositories/libraries.repository";
@@ -94,6 +95,50 @@ describe("associação biblioteca ↔ projeto (Postgres real)", () => {
 
     expect(removed.statusCode).toBe(204);
     expect(afterRemove.json()).toEqual([]);
+  });
+
+  it("GET devolve status e latestVersion calculados a partir dos metadados do npm guardados", async () => {
+    const { app, ana, project, library } = await setup();
+    const vue = await insertLibrary("vue");
+    const request = await insertLibrary("request");
+    await getTestDb()
+      .update(libraries)
+      .set({ ecosystem: "npm", packageName: "react", latestVersion: "19.1.0" })
+      .where(eq(libraries.id, library.id));
+    await getTestDb()
+      .update(libraries)
+      .set({
+        ecosystem: "npm",
+        packageName: "request",
+        latestVersion: "2.88.2",
+        deprecated: "request has been deprecated",
+      })
+      .where(eq(libraries.id, request.id));
+
+    await associate(app, ana.accessToken, project.id, {
+      libraryId: library.id,
+      version: "^18.2.0",
+    });
+    await associate(app, ana.accessToken, project.id, {
+      libraryId: vue.id,
+      version: "^3.0.0",
+    });
+    await associate(app, ana.accessToken, project.id, {
+      libraryId: request.id,
+    });
+
+    const listed = await listProjectLibraries(app, ana.accessToken, project.id);
+    const byName = Object.fromEntries(
+      listed
+        .json<{ name: string; status: string | null; latestVersion: string | null }[]>()
+        .map((item) => [item.name, item]),
+    );
+
+    expect(listed.statusCode).toBe(200);
+    expect(byName.react).toMatchObject({ status: "outdated", latestVersion: "19.1.0" });
+    expect(byName.vue).toMatchObject({ status: null, latestVersion: null });
+    expect(byName.request).toMatchObject({ status: "deprecated", latestVersion: "2.88.2" });
+    expect(byName.request).not.toHaveProperty("deprecated");
   });
 
   it("PATCH troca a version (com trim), limpa com null e GET reflete a mudança", async () => {

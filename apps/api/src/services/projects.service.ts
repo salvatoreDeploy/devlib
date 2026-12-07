@@ -5,6 +5,7 @@ import type {
 } from "../repositories/projects.repository";
 import type { ProjectLibraryRecord } from "../repositories/libraries.repository";
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from "../repositories/pg-errors";
+import { computeAssociationStatus, type LibraryStatus } from "./library-status";
 
 export type {
   ProjectRecord,
@@ -15,6 +16,13 @@ export type {
 
 export type ProjectLibrariesRepository = ProjectsRepository & {
   findLibrariesByProjectId(projectId: string): Promise<ProjectLibraryRecord[]>;
+};
+
+export type ProjectLibraryWithStatus = Omit<
+  ProjectLibraryRecord,
+  "deprecated"
+> & {
+  status: LibraryStatus | null;
 };
 
 export type ProjectsOverviewRepository = {
@@ -133,10 +141,19 @@ export async function updateProject(
 export async function listProjectLibraries(
   repository: ProjectLibrariesRepository,
   { userId, projectId }: ProjectOwnerInput,
-): Promise<ProjectLibraryRecord[]> {
+): Promise<ProjectLibraryWithStatus[]> {
   await getProject(repository, { userId, projectId });
 
-  return repository.findLibrariesByProjectId(projectId);
+  const rows = await repository.findLibrariesByProjectId(projectId);
+  // a mensagem de depreciação fica no detalhe da biblioteca; aqui só o status
+  return rows.map(({ deprecated, ...row }) => ({
+    ...row,
+    status: computeAssociationStatus({
+      version: row.version,
+      latestVersion: row.latestVersion,
+      deprecated,
+    }),
+  }));
 }
 
 export async function deleteProject(

@@ -21,12 +21,21 @@ export type CatalogFilters = {
 
 export type CatalogPageRequest = { limit: number; offset: number };
 
+// uma linha por associação da biblioteca num projeto do usuário: serve pras
+// categorias efetivas e pro status (versão usada no projeto)
 export type EffectiveCategoryRow = {
   libraryId: string;
   categoryId: string | null;
   categoryName: string | null;
   projectId: string;
   projectName: string;
+  version: string | null;
+};
+
+// item do catálogo + metadados do npm pra calcular o status
+export type CatalogLibraryRecord = LibraryOverviewRecord & {
+  latestVersion: string | null;
+  deprecated: string | null;
 };
 
 export type LibrariesCatalogDataRepository = {
@@ -34,7 +43,7 @@ export type LibrariesCatalogDataRepository = {
     userId: string,
     filters: CatalogFilters,
     pageRequest: CatalogPageRequest,
-  ): Promise<{ items: LibraryOverviewRecord[]; total: number }>;
+  ): Promise<{ items: CatalogLibraryRecord[]; total: number }>;
   findEffectiveCategories(
     userId: string,
     libraryIds: string[],
@@ -133,6 +142,8 @@ export function createLibrariesCatalogRepository(
           notes: libraries.notes,
           createdAt: libraries.createdAt,
           updatedAt: libraries.updatedAt,
+          latestVersion: libraries.latestVersion,
+          deprecated: libraries.deprecated,
           projectsCount: count(projects.id),
         })
         .from(libraries)
@@ -177,6 +188,7 @@ export function createLibrariesCatalogRepository(
           categoryName: categories.name,
           projectId: projects.id,
           projectName: projects.name,
+          version: projectLibraries.version,
         })
         .from(projectLibraries)
         .innerJoin(

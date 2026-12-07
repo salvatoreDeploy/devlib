@@ -79,6 +79,29 @@ const catalogItemSchema = z.object({
     .describe(
       "Categorias efetivas distintas nos projetos do usuário, por nome (sem categoria por último). Vazio quando o usuário não usa a biblioteca — vale a categoria global.",
     ),
+  status: z
+    .enum(["up_to_date", "outdated", "deprecated"])
+    .nullable()
+    .describe(
+      "Pior status entre os projetos do usuário (deprecated > outdated > up_to_date). `outdated`: a major mínima da versão do projeto está abaixo da major mais recente; `deprecated`: o npm marca o pacote como depreciado. null quando o usuário não usa a biblioteca ou não há dado (sem vínculo/verificação, sem versão no projeto ou versão não interpretável).",
+    ),
+  latestVersion: z
+    .string()
+    .nullable()
+    .describe(
+      "Versão mais recente do pacote guardada na última verificação, ou null.",
+    ),
+  outdatedProjects: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        version: z.string().describe("Versão usada no projeto."),
+      }),
+    )
+    .describe(
+      "Projetos do usuário em que a biblioteca está desatualizada, por nome — inclusive quando o status é `deprecated`.",
+    ),
 });
 
 const catalogResponseSchema = z.object({

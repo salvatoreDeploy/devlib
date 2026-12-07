@@ -17,6 +17,8 @@ function library(name: string, projectsCount = 0) {
     createdAt: date,
     updatedAt: date,
     projectsCount,
+    latestVersion: null,
+    deprecated: null,
   };
 }
 
@@ -110,6 +112,7 @@ describe("listLibrariesCatalog", () => {
           categoryName: "Frontend",
           projectId: "p-2",
           projectName: "Zeta",
+          version: null,
         },
         {
           libraryId: "library-react",
@@ -117,6 +120,7 @@ describe("listLibrariesCatalog", () => {
           categoryName: "UI",
           projectId: "p-3",
           projectName: "Beta",
+          version: null,
         },
         {
           libraryId: "library-react",
@@ -124,6 +128,7 @@ describe("listLibrariesCatalog", () => {
           categoryName: "Frontend",
           projectId: "p-1",
           projectName: "Alfa",
+          version: null,
         },
       ]),
     });
@@ -161,6 +166,7 @@ describe("listLibrariesCatalog", () => {
           categoryName: null,
           projectId: "p-2",
           projectName: "Beta",
+          version: null,
         },
         {
           libraryId: "library-react",
@@ -168,6 +174,7 @@ describe("listLibrariesCatalog", () => {
           categoryName: "Frontend",
           projectId: "p-1",
           projectName: "Alfa",
+          version: null,
         },
       ]),
     });
@@ -185,6 +192,105 @@ describe("listLibrariesCatalog", () => {
       },
       { id: null, name: null, projects: [{ id: "p-2", name: "Beta" }] },
     ]);
+  });
+});
+
+describe("listLibrariesCatalog — status", () => {
+  function association(
+    projectId: string,
+    projectName: string,
+    version: string | null,
+  ) {
+    return {
+      libraryId: "library-react",
+      categoryId: null,
+      categoryName: null,
+      projectId,
+      projectName,
+      version,
+    };
+  }
+
+  async function catalogWith(
+    libraryOverrides: {
+      latestVersion: string | null;
+      deprecated: string | null;
+    },
+    rows: ReturnType<typeof association>[],
+  ) {
+    const repository = fakeRepository({
+      findLibrariesCatalog: vi.fn().mockResolvedValue({
+        items: [{ ...library("react", rows.length), ...libraryOverrides }],
+        total: 1,
+      }),
+      findEffectiveCategories: vi.fn().mockResolvedValue(rows),
+    });
+    const result = await listLibrariesCatalog(repository, "user-1", {
+      filters,
+      page: 1,
+    });
+    return result.items[0];
+  }
+
+  it("devolve o pior status entre os projetos do usuário e os projetos em que está atrás (por nome)", async () => {
+    const item = await catalogWith(
+      { latestVersion: "19.1.0", deprecated: null },
+      [
+        association("p-1", "Zeta", "^17.0.2"),
+        association("p-2", "Alfa", "^19.0.0"),
+        association("p-3", "Beta", "~18.2.0"),
+        association("p-4", "Gama", null),
+      ],
+    );
+
+    expect(item.status).toBe("outdated");
+    expect(item.latestVersion).toBe("19.1.0");
+    expect(item.outdatedProjects).toEqual([
+      { id: "p-3", name: "Beta", version: "~18.2.0" },
+      { id: "p-1", name: "Zeta", version: "^17.0.2" },
+    ]);
+  });
+
+  it("up_to_date quando todos os projetos com versão estão na major mais recente", async () => {
+    const item = await catalogWith(
+      { latestVersion: "19.1.0", deprecated: null },
+      [association("p-1", "Alfa", "^19.0.0"), association("p-2", "Beta", null)],
+    );
+
+    expect(item.status).toBe("up_to_date");
+    expect(item.outdatedProjects).toEqual([]);
+  });
+
+  it("deprecated vence, mas ainda lista os projetos em que está atrás", async () => {
+    const item = await catalogWith(
+      { latestVersion: "2.88.2", deprecated: "request has been deprecated" },
+      [association("p-1", "Alfa", "^1.0.0"), association("p-2", "Beta", null)],
+    );
+
+    expect(item.status).toBe("deprecated");
+    expect(item.outdatedProjects).toEqual([
+      { id: "p-1", name: "Alfa", version: "^1.0.0" },
+    ]);
+  });
+
+  it("status null quando a biblioteca não é usada pelo usuário, mesmo depreciada", async () => {
+    const item = await catalogWith(
+      { latestVersion: "2.88.2", deprecated: "request has been deprecated" },
+      [],
+    );
+
+    expect(item.status).toBeNull();
+    expect(item.latestVersion).toBe("2.88.2");
+    expect(item.outdatedProjects).toEqual([]);
+  });
+
+  it("status null sem versão mais recente (sem vínculo ou não verificada)", async () => {
+    const item = await catalogWith({ latestVersion: null, deprecated: null }, [
+      association("p-1", "Alfa", "^1.0.0"),
+    ]);
+
+    expect(item.status).toBeNull();
+    expect(item.outdatedProjects).toEqual([]);
   });
 });
 
