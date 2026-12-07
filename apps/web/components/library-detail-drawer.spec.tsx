@@ -64,6 +64,7 @@ const library = {
   notes: "ORM leve, migrations explícitas",
   createdAt: "2026-09-03T00:00:00.000Z",
   updatedAt: "2026-09-03T00:00:00.000Z",
+  package: null,
 };
 
 const category = {
@@ -122,6 +123,41 @@ describe("LibraryDetailDrawer", () => {
     });
     expect(screen.getByText("ORM")).not.toBeNull();
     expect(screen.getByText("ORM leve, migrations explícitas")).not.toBeNull();
+  });
+
+  it("mostra o bloco 'Pacote npm' com o vínculo da biblioteca", async () => {
+    vi.mocked(getLibrary).mockResolvedValue({
+      ...library,
+      package: {
+        ecosystem: "npm",
+        name: "drizzle-orm",
+        latestVersion: "0.45.2",
+        deprecated: null,
+        description: null,
+        license: "Apache-2.0",
+        homepageUrl: null,
+        repositoryUrl: null,
+        checkedAt: null,
+      },
+    });
+    vi.mocked(getLibraryProjects).mockResolvedValue([]);
+    renderDrawer();
+
+    expect(await screen.findByText("Pacote npm")).not.toBeNull();
+    expect(screen.getByText("0.45.2")).not.toBeNull();
+    expect(
+      screen.getByRole("button", { name: /verificar agora/i }),
+    ).not.toBeNull();
+  });
+
+  it("sem vínculo, o bloco 'Pacote npm' oferece 'Vincular ao npm'", async () => {
+    vi.mocked(getLibrary).mockResolvedValue(library);
+    vi.mocked(getLibraryProjects).mockResolvedValue([]);
+    renderDrawer();
+
+    expect(
+      await screen.findByRole("button", { name: /vincular ao npm/i }),
+    ).not.toBeNull();
   });
 
   it("mostra 'Sem categoria' quando a biblioteca não tem categoryId", async () => {

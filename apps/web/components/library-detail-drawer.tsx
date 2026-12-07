@@ -8,6 +8,7 @@ import { X } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { EditLibraryForm } from "@/components/edit-library-form";
+import { LibraryPackageSection } from "@/components/library-package-section";
 import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
@@ -45,7 +46,7 @@ import {
   GetLibraryError,
   getLibraryProjects,
   GetLibraryProjectsError,
-  type Library,
+  type LibraryDetail,
   type LibraryProject,
 } from "../lib/api/libraries";
 import {
@@ -121,7 +122,7 @@ export function LibraryDetailDrawer({
 }
 
 type LibraryDrawerBodyProps = {
-  library: Library;
+  library: LibraryDetail;
   categoryName: string;
 };
 
@@ -151,7 +152,7 @@ function LibraryDrawerBody({ library, categoryName }: LibraryDrawerBodyProps) {
 }
 
 type LibraryDetailContentProps = {
-  library: Library;
+  library: LibraryDetail;
   categoryName: string;
   onEdit: () => void;
 };
@@ -206,6 +207,8 @@ function LibraryDetailContent({
           </span>
         </div>
       </SheetHeader>
+
+      <LibraryPackageSection library={library} />
 
       <div className="flex flex-col gap-2">
         <h3 className="text-[12.5px] font-medium text-secondary-foreground">

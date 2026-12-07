@@ -22,6 +22,7 @@ import {
   updateLibrary,
   UpdateLibraryError,
   type Library,
+  type LibraryDetail,
 } from "../lib/api/libraries";
 import { getCategories } from "../lib/api/categories";
 import {
@@ -103,7 +104,11 @@ export function EditLibraryForm({
         ...(data.notes?.trim() ? { notes: data.notes } : {}),
       }),
     onSuccess: (updated) => {
-      queryClient.setQueryData(["library", library.id], updated);
+      // o PATCH não devolve o bloco package: mescla pra não sumir com o
+      // vínculo do detalhe até o refetch
+      queryClient.setQueryData<LibraryDetail>(["library", library.id], (old) =>
+        old ? { ...old, ...updated } : { ...updated, package: null },
+      );
       queryClient.invalidateQueries({ queryKey: ["library", library.id] });
       queryClient.invalidateQueries({ queryKey: ["libraries-catalog"] });
       // o nome aparece nas tabelas de bibliotecas dos projetos

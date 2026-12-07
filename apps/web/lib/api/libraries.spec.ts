@@ -12,6 +12,10 @@ import {
   GetCatalogFacetsError,
   updateLibrary,
   UpdateLibraryError,
+  linkLibraryPackage,
+  LinkLibraryPackageError,
+  refreshLibraryPackage,
+  RefreshLibraryPackageError,
 } from "./libraries";
 import { authenticatedFetch } from "./http-client";
 
@@ -316,5 +320,113 @@ describe("getCatalogFacets", () => {
     await expect(getCatalogFacets()).rejects.toBeInstanceOf(
       GetCatalogFacetsError,
     );
+  });
+});
+
+const libraryWithPackage = {
+  id: "library-1",
+  name: "tailwind css",
+  categoryId: null,
+  notes: null,
+  createdAt: "2026-09-03T00:00:00.000Z",
+  updatedAt: "2026-09-03T00:00:00.000Z",
+  package: {
+    ecosystem: "npm",
+    name: "tailwindcss",
+    latestVersion: "4.1.0",
+    deprecated: null,
+    description: "A utility-first CSS framework",
+    license: "MIT",
+    homepageUrl: "https://tailwindcss.com",
+    repositoryUrl: "https://github.com/tailwindlabs/tailwindcss",
+    checkedAt: "2026-12-06T00:00:00.000Z",
+  },
+};
+
+describe("linkLibraryPackage", () => {
+  afterEach(() => {
+    vi.mocked(authenticatedFetch).mockReset();
+  });
+
+  it("faz PUT /libraries/:id/package com ecosystem npm e o nome do pacote e retorna a biblioteca com o bloco package", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(libraryWithPackage),
+    } as Response);
+
+    const result = await linkLibraryPackage("library-1", "tailwindcss");
+
+    expect(result).toEqual(libraryWithPackage);
+    expect(authenticatedFetch).toHaveBeenCalledWith(
+      "/libraries/library-1/package",
+      expect.objectContaining({
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ecosystem: "npm", packageName: "tailwindcss" }),
+      }),
+    );
+  });
+
+  it("lança LinkLibraryPackageError com a mensagem da API (ex: 409 pacote de outra biblioteca)", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue({
+      ok: false,
+      json: () =>
+        Promise.resolve({
+          error:
+            'O pacote "tailwindcss" já está vinculado à biblioteca "tailwindcss"',
+        }),
+    } as Response);
+
+    const promise = linkLibraryPackage("library-1", "tailwindcss");
+
+    await expect(promise).rejects.toBeInstanceOf(LinkLibraryPackageError);
+    await expect(promise).rejects.toThrow(/já está vinculado/);
+  });
+
+  it("usa uma mensagem padrão quando a API não devolve error", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue({
+      ok: false,
+      json: () => Promise.resolve({}),
+    } as Response);
+
+    await expect(linkLibraryPackage("library-1", "x")).rejects.toThrow(
+      "Não foi possível vincular o pacote",
+    );
+  });
+});
+
+describe("refreshLibraryPackage", () => {
+  afterEach(() => {
+    vi.mocked(authenticatedFetch).mockReset();
+  });
+
+  it("faz POST /libraries/:id/package/refresh e retorna a biblioteca atualizada", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(libraryWithPackage),
+    } as Response);
+
+    const result = await refreshLibraryPackage("library-1");
+
+    expect(result).toEqual(libraryWithPackage);
+    expect(authenticatedFetch).toHaveBeenCalledWith(
+      "/libraries/library-1/package/refresh",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("lança RefreshLibraryPackageError com a mensagem da API (ex: 502 npm fora)", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue({
+      ok: false,
+      json: () =>
+        Promise.resolve({
+          error: "Não foi possível consultar o npm agora. Tente de novo.",
+        }),
+    } as Response);
+
+    const promise = refreshLibraryPackage("library-1");
+
+    await expect(promise).rejects.toBeInstanceOf(RefreshLibraryPackageError);
+    await expect(promise).rejects.toThrow(/consultar o npm/);
   });
 });
