@@ -20,29 +20,49 @@ describe("statusLabel", () => {
 describe("projectLibraryStatusTooltip", () => {
   it("sem status não tem tooltip", () => {
     expect(
-      projectLibraryStatusTooltip({ status: null, latestVersion: "1.0.0" }),
+      projectLibraryStatusTooltip({
+        status: null,
+        version: "^1.0.0",
+        latestVersion: "1.0.0",
+      }),
     ).toBeNull();
   });
 
-  it("atualizada ou desatualizada mostra a versão mais recente", () => {
-    expect(
-      projectLibraryStatusTooltip({
-        status: "outdated",
-        latestVersion: "19.1.0",
-      }),
-    ).toBe("mais recente 19.1.0");
+  it("atualizada mostra a versão usada e a mais recente (atraso de minor fica visível)", () => {
     expect(
       projectLibraryStatusTooltip({
         status: "up_to_date",
-        latestVersion: "19.1.0",
+        version: "1.0.1",
+        latestVersion: "1.88.0",
       }),
-    ).toBe("mais recente 19.1.0");
+    ).toBe("usada 1.0.1 · mais recente 1.88.0");
   });
 
-  it("depreciada avisa o depreciado e a versão mais recente", () => {
+  it("desatualizada mostra a versão usada e a mais recente", () => {
+    expect(
+      projectLibraryStatusTooltip({
+        status: "outdated",
+        version: "^18.2.0",
+        latestVersion: "19.1.0",
+      }),
+    ).toBe("usada ^18.2.0 · mais recente 19.1.0");
+  });
+
+  it("depreciada avisa o depreciado, a versão usada e a mais recente", () => {
     expect(
       projectLibraryStatusTooltip({
         status: "deprecated",
+        version: "^2.88.0",
+        latestVersion: "2.88.2",
+      }),
+    ).toBe("Pacote depreciado no npm — usada ^2.88.0 · mais recente 2.88.2");
+  });
+
+  it("depreciada sem versão no projeto mostra só a mais recente", () => {
+    expect(
+      projectLibraryStatusTooltip({
+        status: "deprecated",
+        version: null,
         latestVersion: "2.88.2",
       }),
     ).toBe("Pacote depreciado no npm — mais recente 2.88.2");

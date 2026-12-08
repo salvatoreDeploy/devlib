@@ -41,20 +41,28 @@ function joinParts(parts: (string | null)[], separator: string) {
   return parts.filter(Boolean).join(separator);
 }
 
+// a versão usada aparece ao lado da mais recente pra deixar visível o atraso
+// dentro da mesma major (o status só compara majors — docs/DECISIONS.md)
 export function projectLibraryStatusTooltip({
   status,
+  version,
   latestVersion,
 }: {
   status: LibraryStatus | null;
+  version: string | null;
   latestVersion: string | null;
 }): string | null {
   if (!status) {
     return null;
   }
+  const versions = joinParts(
+    [version ? `usada ${version}` : null, latest(latestVersion)],
+    " · ",
+  );
   if (status === "deprecated") {
-    return joinParts([DEPRECATED, latest(latestVersion)], " — ");
+    return joinParts([DEPRECATED, versions], " — ");
   }
-  return latest(latestVersion);
+  return versions || null;
 }
 
 export function catalogStatusTooltip({
