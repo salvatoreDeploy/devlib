@@ -8,13 +8,21 @@ import {
   useSearchParams,
 } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, SearchX, Upload } from "lucide-react";
+import {
+  CircleCheck,
+  Plus,
+  RefreshCw,
+  SearchX,
+  TriangleAlert,
+  Upload,
+} from "lucide-react";
 import { Header } from "@/components/header";
 import { Button } from "@/components/ui/button";
 import { CreateLibraryDrawer } from "@/components/create-library-drawer";
 import { ProjectTabs } from "@/components/project-tabs";
 import { EditProjectLibraryDrawer } from "@/components/edit-project-library-drawer";
 import { ImportPackageJsonDrawer } from "@/components/import-package-json-drawer";
+import { LibraryStatusBadge } from "@/components/library-status-badge";
 import { ListPagination } from "@/components/list-pagination";
 import { ProjectLibrariesToolbar } from "@/components/project-libraries-toolbar";
 import {
@@ -45,12 +53,18 @@ import {
   GetProjectError,
   getProjectLibraries,
   GetProjectLibrariesError,
+  refreshProjectLibraries,
+  RefreshProjectLibrariesError,
   removeLibraryFromProject,
   RemoveLibraryFromProjectError,
   type ProjectLibrary,
 } from "../../../lib/api/projects";
 import { getProjectCategories } from "../../../lib/api/categories";
 import { useRequireAuth } from "../../../lib/use-require-auth";
+import {
+  projectLibraryStatusTooltip,
+  refreshReportMessages,
+} from "../../../lib/library-status";
 import {
   applyFilters,
   categoryOptions,
@@ -121,6 +135,17 @@ export default function ProjectDetailPage() {
       // a contagem da aba Categorias usa a categoria efetiva da associação
       queryClient.invalidateQueries({ queryKey: ["project-categories", id] });
       setLibraryToRemove(null);
+    },
+  });
+
+  // verifica no npm todas as libs vinculadas do projeto; o status é calculado
+  // pela API na leitura, então basta recarregar as listas
+  const refreshMutation = useMutation({
+    mutationFn: () => refreshProjectLibraries(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["project-libraries", id] });
+      queryClient.invalidateQueries({ queryKey: ["libraries-catalog"] });
+      queryClient.invalidateQueries({ queryKey: ["library"] });
     },
   });
 
@@ -206,7 +231,30 @@ export default function ProjectDetailPage() {
             <Upload aria-hidden="true" />
             Importar package.json
           </Button>
+          {librariesQuery.data && librariesQuery.data.length > 0 && (
+            <Button
+              variant="outline"
+              disabled={refreshMutation.isPending}
+              onClick={() => refreshMutation.mutate()}
+            >
+              <RefreshCw aria-hidden="true" />
+              {refreshMutation.isPending ? "verificando..." : "Verificar versões"}
+            </Button>
+          )}
         </div>
+
+        {refreshMutation.isSuccess && (
+          <RefreshResult
+            messages={refreshReportMessages(refreshMutation.data)}
+          />
+        )}
+        {refreshMutation.isError && (
+          <p role="alert" className="mb-3 text-[12.5px] text-destructive">
+            {refreshMutation.error instanceof RefreshProjectLibrariesError
+              ? refreshMutation.error.message
+              : "Não foi possível verificar as versões."}
+          </p>
+        )}
 
         {librariesQuery.isLoading && (
           <p className="text-[13px] text-muted-foreground">carregando...</p>
@@ -274,6 +322,7 @@ export default function ProjectDetailPage() {
                       <TableHead>Nome</TableHead>
                       <TableHead>Categoria</TableHead>
                       <TableHead>Versão</TableHead>
+                      <TableHead>Status</TableHead>
                       <TableHead className="w-[52px]" />
                     </TableRow>
                   </TableHeader>
@@ -290,6 +339,12 @@ export default function ProjectDetailPage() {
                         </TableCell>
                         <TableCell className="font-mono text-muted-foreground">
                           {library.version ?? "—"}
+                        </TableCell>
+                        <TableCell>
+                          <LibraryStatusBadge
+                            status={library.status}
+                            tooltip={projectLibraryStatusTooltip(library)}
+                          />
                         </TableCell>
                         <TableCell>
                           <DropdownMenu>
@@ -404,5 +459,32 @@ export default function ProjectDetailPage() {
         }}
       />
     </div>
+  );
+}
+
+// resultado do "Verificar versões" (docs/FRONTEND.md): resumo em text-faint,
+// falhas em warn na mesma linha
+function RefreshResult({
+  messages,
+}: {
+  messages: ReturnType<typeof refreshReportMessages>;
+}) {
+  return (
+    <p
+      role="status"
+      className="mb-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-text-faint"
+    >
+      <CircleCheck className="size-3.5 text-primary" aria-hidden="true" />
+      <span>{messages.summary}</span>
+      {messages.failures && (
+        <>
+          <span className="text-text-fainter" aria-hidden="true">
+            ·
+          </span>
+          <TriangleAlert className="size-3.5 text-warn" aria-hidden="true" />
+          <span className="text-warn">{messages.failures}</span>
+        </>
+      )}
+    </p>
   );
 }

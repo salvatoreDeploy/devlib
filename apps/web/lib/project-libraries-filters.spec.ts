@@ -22,6 +22,8 @@ function lib(
     notes: null,
     version: "1.0.0",
     projectCategoryId: null,
+    status: null,
+    latestVersion: null,
     createdAt: "2026-11-01T00:00:00.000Z",
     updatedAt: "2026-11-01T00:00:00.000Z",
     ...extra,

@@ -8,8 +8,11 @@ import {
   GetProjectError,
   getProjectLibraries,
   GetProjectLibrariesError,
+  refreshProjectLibraries,
+  RefreshProjectLibrariesError,
   removeLibraryFromProject,
   RemoveLibraryFromProjectError,
+  type ProjectLibrary,
 } from "../../../lib/api/projects";
 import { getProjectCategories } from "../../../lib/api/categories";
 import { clearTokens, saveTokens } from "../../../lib/auth-storage";
@@ -35,6 +38,7 @@ vi.mock("../../../lib/api/projects", async () => {
     ...actual,
     getProject: vi.fn(),
     getProjectLibraries: vi.fn(),
+    refreshProjectLibraries: vi.fn(),
     removeLibraryFromProject: vi.fn(),
   };
 });
@@ -91,6 +95,7 @@ describe("ProjectDetailPage", () => {
     vi.mocked(getProjectLibraries).mockReset();
     vi.mocked(getProjectCategories).mockReset();
     vi.mocked(removeLibraryFromProject).mockReset();
+    vi.mocked(refreshProjectLibraries).mockReset();
     vi.mocked(getProjectCategories).mockResolvedValue([
       category,
       projectCategory,
@@ -141,6 +146,8 @@ describe("ProjectDetailPage", () => {
         notes: null,
         version: "1.2.3",
         projectCategoryId: null,
+        status: null,
+        latestVersion: null,
         createdAt: "2026-09-03T00:00:00.000Z",
         updatedAt: "2026-09-03T00:00:00.000Z",
       },
@@ -164,6 +171,8 @@ describe("ProjectDetailPage", () => {
         notes: null,
         version: null,
         projectCategoryId: null,
+        status: null,
+        latestVersion: null,
         createdAt: "2026-09-03T00:00:00.000Z",
         updatedAt: "2026-09-03T00:00:00.000Z",
       },
@@ -218,6 +227,8 @@ describe("ProjectDetailPage", () => {
         notes: null,
         version: "1.2.3",
         projectCategoryId: null,
+        status: null,
+        latestVersion: null,
         createdAt: "2026-09-03T00:00:00.000Z",
         updatedAt: "2026-09-03T00:00:00.000Z",
       },
@@ -243,6 +254,8 @@ describe("ProjectDetailPage", () => {
         notes: null,
         version: "1.2.3",
         projectCategoryId: "category-own",
+        status: null,
+        latestVersion: null,
         createdAt: "2026-09-03T00:00:00.000Z",
         updatedAt: "2026-09-03T00:00:00.000Z",
       },
@@ -253,6 +266,8 @@ describe("ProjectDetailPage", () => {
         notes: null,
         version: null,
         projectCategoryId: null,
+        status: null,
+        latestVersion: null,
         createdAt: "2026-09-03T00:00:00.000Z",
         updatedAt: "2026-09-03T00:00:00.000Z",
       },
@@ -315,6 +330,8 @@ describe("ProjectDetailPage", () => {
       notes: null,
       version: "1.2.3",
       projectCategoryId: null,
+      status: null,
+      latestVersion: null,
       createdAt: "2026-09-03T00:00:00.000Z",
       updatedAt: "2026-09-03T00:00:00.000Z",
     };
@@ -444,6 +461,8 @@ describe("ProjectDetailPage", () => {
         notes: null,
         version: "1.0.0",
         projectCategoryId: null,
+        status: null,
+        latestVersion: null,
         createdAt: "2026-09-03T00:00:00.000Z",
         updatedAt: "2026-09-03T00:00:00.000Z",
         ...extra,
@@ -641,6 +660,219 @@ describe("ProjectDetailPage", () => {
         screen.queryByRole("searchbox", { name: /buscar bibliotecas/i }),
       ).toBeNull();
       expect(screen.queryByText(/^Mostrando/)).toBeNull();
+    });
+  });
+  describe("status e Verificar versões", () => {
+    function libraryWithStatus(
+      name: string,
+      extra: Partial<ProjectLibrary> = {},
+    ): ProjectLibrary {
+      return {
+        id: `library-${name}`,
+        name,
+        categoryId: null,
+        notes: null,
+        version: "1.0.0",
+        projectCategoryId: null,
+        status: null,
+        latestVersion: null,
+        createdAt: "2026-09-03T00:00:00.000Z",
+        updatedAt: "2026-09-03T00:00:00.000Z",
+        ...extra,
+      };
+    }
+
+    function rowOf(name: string) {
+      return screen.getByText(name).closest("tr") as HTMLElement;
+    }
+
+    async function renderWithLibraries(
+      libraries: ProjectLibrary[],
+      queryClient?: QueryClient,
+    ) {
+      vi.mocked(getProject).mockResolvedValue(project);
+      vi.mocked(getProjectLibraries).mockResolvedValue(libraries);
+      renderProjectDetailPage(queryClient);
+      await screen.findByText(libraries[0].name);
+    }
+
+    it("mostra a coluna Status com o badge de cada lib e '—' sem dado", async () => {
+      await renderWithLibraries([
+        libraryWithStatus("react", {
+          status: "outdated",
+          latestVersion: "19.1.0",
+        }),
+        libraryWithStatus("request", {
+          status: "deprecated",
+          latestVersion: "2.88.2",
+        }),
+        libraryWithStatus("zod", {
+          status: "up_to_date",
+          latestVersion: "3.25.0",
+        }),
+        libraryWithStatus("left-pad"),
+      ]);
+
+      expect(screen.getByRole("columnheader", { name: "Status" })).not.toBeNull();
+      expect(rowOf("react").textContent).toContain("Desatualizada");
+      expect(rowOf("request").textContent).toContain("Depreciada");
+      expect(rowOf("zod").textContent).toContain("Atualizada");
+      expect(rowOf("left-pad").textContent).toContain("—");
+    });
+
+    it("Verificar versões chama a API, mostra o resumo e invalida as listas", async () => {
+      const queryClient = new QueryClient();
+      const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+      const user = userEvent.setup();
+      await renderWithLibraries([libraryWithStatus("react")], queryClient);
+
+      vi.mocked(refreshProjectLibraries).mockResolvedValue({
+        summary: { refreshed: 2, failed: 0 },
+        items: [
+          {
+            libraryId: "library-react",
+            name: "react",
+            packageName: "react",
+            status: "refreshed",
+            latestVersion: "19.1.0",
+            reason: null,
+            error: null,
+          },
+          {
+            libraryId: "library-zod",
+            name: "zod",
+            packageName: "zod",
+            status: "refreshed",
+            latestVersion: "3.25.0",
+            reason: null,
+            error: null,
+          },
+        ],
+      });
+      await user.click(
+        screen.getByRole("button", { name: "Verificar versões" }),
+      );
+
+      expect(
+        await screen.findByText("2 bibliotecas verificadas agora"),
+      ).not.toBeNull();
+      expect(refreshProjectLibraries).toHaveBeenCalledWith("project-1");
+      for (const queryKey of [
+        ["project-libraries", "project-1"],
+        ["libraries-catalog"],
+        ["library"],
+      ]) {
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
+      }
+    });
+
+    it("mostra as falhas da verificação com o motivo", async () => {
+      vi.mocked(refreshProjectLibraries).mockResolvedValue({
+        summary: { refreshed: 1, failed: 1 },
+        items: [
+          {
+            libraryId: "library-left-pad",
+            name: "left-pad",
+            packageName: "left-pad",
+            status: "failed",
+            latestVersion: null,
+            reason: "notFound",
+            error: "Pacote não encontrado",
+          },
+          {
+            libraryId: "library-react",
+            name: "react",
+            packageName: "react",
+            status: "refreshed",
+            latestVersion: "19.1.0",
+            reason: null,
+            error: null,
+          },
+        ],
+      });
+      const user = userEvent.setup();
+      await renderWithLibraries([libraryWithStatus("react")]);
+
+      await user.click(
+        screen.getByRole("button", { name: "Verificar versões" }),
+      );
+
+      expect(
+        await screen.findByText("1 biblioteca verificada agora"),
+      ).not.toBeNull();
+      expect(
+        screen.getByText("1 falhou: left-pad (pacote não encontrado no npm)"),
+      ).not.toBeNull();
+    });
+
+    it("sem lib vinculada avisa que não há o que verificar", async () => {
+      vi.mocked(refreshProjectLibraries).mockResolvedValue({
+        summary: { refreshed: 0, failed: 0 },
+        items: [],
+      });
+      const user = userEvent.setup();
+      await renderWithLibraries([libraryWithStatus("react")]);
+
+      await user.click(
+        screen.getByRole("button", { name: "Verificar versões" }),
+      );
+
+      expect(
+        await screen.findByText(
+          "Nenhuma biblioteca vinculada ao npm neste projeto.",
+        ),
+      ).not.toBeNull();
+    });
+
+    it("enquanto verifica, o botão fica desabilitado com 'verificando...'", async () => {
+      let resolve: (value: Awaited<ReturnType<typeof refreshProjectLibraries>>) => void = () => {};
+      vi.mocked(refreshProjectLibraries).mockReturnValue(
+        new Promise((r) => {
+          resolve = r;
+        }),
+      );
+      const user = userEvent.setup();
+      await renderWithLibraries([libraryWithStatus("react")]);
+
+      await user.click(
+        screen.getByRole("button", { name: "Verificar versões" }),
+      );
+
+      const busy = await screen.findByRole("button", { name: "verificando..." });
+      expect((busy as HTMLButtonElement).disabled).toBe(true);
+      resolve({ summary: { refreshed: 0, failed: 0 }, items: [] });
+      expect(
+        await screen.findByRole("button", { name: "Verificar versões" }),
+      ).not.toBeNull();
+    });
+
+    it("erro da API aparece inline", async () => {
+      vi.mocked(refreshProjectLibraries).mockRejectedValue(
+        new RefreshProjectLibrariesError("Projeto não encontrado"),
+      );
+      const user = userEvent.setup();
+      await renderWithLibraries([libraryWithStatus("react")]);
+
+      await user.click(
+        screen.getByRole("button", { name: "Verificar versões" }),
+      );
+
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Projeto não encontrado",
+      );
+    });
+
+    it("projeto sem bibliotecas não mostra o botão", async () => {
+      vi.mocked(getProject).mockResolvedValue(project);
+      vi.mocked(getProjectLibraries).mockResolvedValue([]);
+      renderProjectDetailPage();
+
+      await screen.findByText(
+        "Nenhuma biblioteca associada a este projeto ainda.",
+      );
+      expect(
+        screen.queryByRole("button", { name: "Verificar versões" }),
+      ).toBeNull();
     });
   });
 });

@@ -1,5 +1,7 @@
 import { authenticatedFetch } from "./http-client";
 
+export type LibraryStatus = "up_to_date" | "outdated" | "deprecated";
+
 export type CreateProjectInput = {
   name: string;
   description?: string;
@@ -27,6 +29,11 @@ export type ProjectLibrary = {
   version: string | null;
   // categoria da biblioteca neste projeto; categoryId continua sendo a global
   projectCategoryId: string | null;
+  // status da lib neste projeto, calculado pela API com os metadados do npm
+  // guardados (null = sem dado: sem vínculo/verificação, sem versão ou versão
+  // não interpretável)
+  status: LibraryStatus | null;
+  latestVersion: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -291,6 +298,46 @@ export async function importProjectLibraries(
   if (!response.ok) {
     throw new ImportProjectLibrariesError(
       body.error ?? "Não foi possível importar as bibliotecas",
+    );
+  }
+
+  return body;
+}
+
+export type RefreshFailureReason =
+  | "notFound"
+  | "unavailable"
+  | "invalidName"
+  | "unlinked";
+
+export type RefreshProjectLibrariesReport = {
+  summary: { refreshed: number; failed: number };
+  items: {
+    libraryId: string;
+    name: string;
+    packageName: string;
+    status: "refreshed" | "failed";
+    latestVersion: string | null;
+    reason: RefreshFailureReason | null;
+    error: string | null;
+  }[];
+};
+
+export class RefreshProjectLibrariesError extends Error {}
+
+export async function refreshProjectLibraries(
+  projectId: string,
+): Promise<RefreshProjectLibrariesReport> {
+  const response = await authenticatedFetch(
+    `/projects/${projectId}/libraries/refresh`,
+    { method: "POST" },
+  );
+
+  const body = await response.json();
+
+  if (!response.ok) {
+    throw new RefreshProjectLibrariesError(
+      body.error ?? "Não foi possível verificar as versões",
     );
   }
 

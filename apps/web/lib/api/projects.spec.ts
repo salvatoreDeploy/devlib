@@ -10,6 +10,8 @@ import {
   UpdateProjectLibraryError,
   importProjectLibraries,
   ImportProjectLibrariesError,
+  refreshProjectLibraries,
+  RefreshProjectLibrariesError,
   deleteProject,
   DeleteProjectError,
   getProject,
@@ -601,3 +603,70 @@ describe("importProjectLibraries", () => {
   });
 });
 
+describe("refreshProjectLibraries", () => {
+  afterEach(() => {
+    vi.mocked(authenticatedFetch).mockReset();
+  });
+
+  const report = {
+    summary: { refreshed: 1, failed: 1 },
+    items: [
+      {
+        libraryId: "l-1",
+        name: "left-pad",
+        packageName: "left-pad",
+        status: "failed",
+        latestVersion: null,
+        reason: "notFound",
+        error: "Pacote não encontrado no npm",
+      },
+      {
+        libraryId: "l-2",
+        name: "react",
+        packageName: "react",
+        status: "refreshed",
+        latestVersion: "19.1.0",
+        reason: null,
+        error: null,
+      },
+    ],
+  };
+
+  it("envia POST pro projeto e retorna o relatório", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(report),
+    } as Response);
+
+    const result = await refreshProjectLibraries("project-1");
+
+    expect(result).toEqual(report);
+    expect(authenticatedFetch).toHaveBeenCalledWith(
+      "/projects/project-1/libraries/refresh",
+      { method: "POST" },
+    );
+  });
+
+  it("lança RefreshProjectLibrariesError com a mensagem da API quando falha", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue({
+      ok: false,
+      json: () => Promise.resolve({ error: "Projeto não encontrado" }),
+    } as Response);
+
+    const call = () => refreshProjectLibraries("project-1");
+
+    await expect(call()).rejects.toThrow("Projeto não encontrado");
+    await expect(call()).rejects.toBeInstanceOf(RefreshProjectLibrariesError);
+  });
+
+  it("usa mensagem padrão quando a API não devolve error", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue({
+      ok: false,
+      json: () => Promise.resolve({}),
+    } as Response);
+
+    await expect(refreshProjectLibraries("project-1")).rejects.toThrow(
+      "Não foi possível verificar as versões",
+    );
+  });
+});
