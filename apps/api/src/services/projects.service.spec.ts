@@ -189,6 +189,9 @@ describe("listProjectLibraries", () => {
     categoryId: "category-1",
     notes: null,
     version: "1.2.3",
+    projectCategoryId: null,
+    latestVersion: null as string | null,
+    deprecated: null as string | null,
     createdAt: new Date("2026-09-03T00:00:00Z"),
     updatedAt: new Date("2026-09-03T00:00:00Z"),
   };
@@ -211,10 +214,74 @@ describe("listProjectLibraries", () => {
       projectId: "project-1",
     });
 
-    expect(result).toEqual([libraryAssociation]);
+    expect(result).toEqual([
+      {
+        id: "library-1",
+        name: "drizzle-orm",
+        categoryId: "category-1",
+        notes: null,
+        version: "1.2.3",
+        projectCategoryId: null,
+        latestVersion: null,
+        createdAt: libraryAssociation.createdAt,
+        updatedAt: libraryAssociation.updatedAt,
+        status: null,
+      },
+    ]);
     expect(repository.findLibrariesByProjectId).toHaveBeenCalledWith(
       "project-1",
     );
+  });
+
+  it("calcula o status de cada associação e não expõe a mensagem de depreciação", async () => {
+    const repository = fakeProjectLibrariesRepository({
+      findLibrariesByProjectId: vi.fn().mockResolvedValue([
+        {
+          ...libraryAssociation,
+          id: "l-1",
+          version: "^1.0.0",
+          latestVersion: "2.0.0",
+        },
+        {
+          ...libraryAssociation,
+          id: "l-2",
+          version: "^2.1.0",
+          latestVersion: "2.3.0",
+        },
+        {
+          ...libraryAssociation,
+          id: "l-3",
+          version: null,
+          latestVersion: "2.88.2",
+          deprecated: "request has been deprecated",
+        },
+        {
+          ...libraryAssociation,
+          id: "l-4",
+          version: "^1.0.0",
+          latestVersion: null,
+        },
+      ]),
+    });
+
+    const result = await listProjectLibraries(repository, {
+      userId: "user-1",
+      projectId: "project-1",
+    });
+
+    expect(
+      result.map(({ id, status, latestVersion }) => ({
+        id,
+        status,
+        latestVersion,
+      })),
+    ).toEqual([
+      { id: "l-1", status: "outdated", latestVersion: "2.0.0" },
+      { id: "l-2", status: "up_to_date", latestVersion: "2.3.0" },
+      { id: "l-3", status: "deprecated", latestVersion: "2.88.2" },
+      { id: "l-4", status: null, latestVersion: null },
+    ]);
+    expect(result[0]).not.toHaveProperty("deprecated");
   });
 
   it("retorna array vazio quando o projeto não tem bibliotecas associadas", async () => {

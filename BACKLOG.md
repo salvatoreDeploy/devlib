@@ -200,7 +200,7 @@ Fica para depois do MVP (v1.1+):
   - [x] API: `POST /projects/:id/libraries/refresh` verifica de uma vez as libs vinculadas do projeto (concorrência limitada, relatório de falhas por lib, 404 se o projeto não é do usuário)
   - [x] Web: drawer "Detalhe da biblioteca" mostra o bloco npm (pacote, versão mais recente, depreciada, licença, "↗ documentação"/"↗ repositório", "verificado há X" + "Verificar agora") e, sem vínculo, a ação "Vincular ao npm" (sugere o `name`); desenhado antes no `.pen`
 - [ ] Status real das bibliotecas (api + web)
-  - [ ] API: cálculo puro do status por associação (desatualizada por major, depreciada, sem versão) com `semver`; `GET /projects/:id/libraries` devolve `status` + `latestVersion` por lib e `GET /libraries/catalog` devolve o pior status entre os projetos do usuário (com os projetos em que está atrás)
+  - [x] API: cálculo puro do status por associação (desatualizada por major, depreciada, sem versão) com `semver`; `GET /projects/:id/libraries` devolve `status` + `latestVersion` por lib e `GET /libraries/catalog` devolve o pior status entre os projetos do usuário (com os projetos em que está atrás)
   - [ ] Web: aba Bibliotecas do projeto com coluna Status (badges atualizada/desatualizada/depreciada; "—" sem dado) e botão "Verificar versões" do projeto; Home troca o "ATUALIZADA" fixo pelo pior status, com tooltip dos projetos; desenhado antes no `.pen`
 - [ ] Busca no npm e autopreenchimento no cadastro (api + web)
   - [ ] API: `GET /packages/npm/search?q=` pelo provider (`/-/v1/search`, até 8 resultados: nome, versão, descrição), com zod

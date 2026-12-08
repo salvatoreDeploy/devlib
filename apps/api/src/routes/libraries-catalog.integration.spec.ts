@@ -315,6 +315,101 @@ async function facets(app: App, token: string) {
   return response.json<FacetsResponse>();
 }
 
+describe("GET /libraries/catalog — status (Postgres real)", () => {
+  async function setPackageMetadata(
+    libraryId: string,
+    data: { latestVersion: string; deprecated?: string },
+  ) {
+    await getTestDb()
+      .update(libraries)
+      .set({
+        ecosystem: "npm",
+        packageName: `pkg-${libraryId}`,
+        latestVersion: data.latestVersion,
+        deprecated: data.deprecated ?? null,
+        packageCheckedAt: new Date(),
+      })
+      .where(eq(libraries.id, libraryId));
+  }
+
+  async function associateWithVersion(
+    app: App,
+    token: string,
+    projectId: string,
+    libraryId: string,
+    version?: string,
+  ) {
+    const response = await app.inject({
+      method: "POST",
+      url: `/projects/${projectId}/libraries`,
+      headers: bearer(token),
+      payload: { libraryId, ...(version && { version }) },
+    });
+    expect(response.statusCode).toBe(201);
+  }
+
+  it("pior status só entre os projetos do usuário, com os projetos em que está atrás; sem uso ou sem dado, null", async () => {
+    const app = buildServer();
+    const ana = await signUp(app, "ana@example.com", PASSWORD);
+    const bruno = await signUp(app, "bruno@example.com", PASSWORD);
+    const alfa = await createProject(app, ana.accessToken, "Alfa");
+    const beta = await createProject(app, ana.accessToken, "Beta");
+    const gama = await createProject(app, bruno.accessToken, "Gama");
+
+    const react = await insertLibrary("react");
+    const request = await insertLibrary("request");
+    const zod = await insertLibrary("zod");
+    const lodash = await insertLibrary("lodash");
+    await setPackageMetadata(react.id, { latestVersion: "19.1.0" });
+    await setPackageMetadata(request.id, {
+      latestVersion: "2.88.2",
+      deprecated: "request has been deprecated",
+    });
+    await setPackageMetadata(lodash.id, { latestVersion: "4.17.21" });
+
+    await associateWithVersion(app, ana.accessToken, alfa.id, react.id, "^18.2.0");
+    await associateWithVersion(app, ana.accessToken, beta.id, react.id, "^19.0.0");
+    await associateWithVersion(app, ana.accessToken, beta.id, request.id);
+    await associateWithVersion(app, ana.accessToken, alfa.id, zod.id, "^3.0.0");
+    // só Bruno usa lodash, e atrás: não conta pra Ana
+    await associateWithVersion(app, bruno.accessToken, gama.id, lodash.id, "^3.0.0");
+    await associateWithVersion(app, bruno.accessToken, gama.id, react.id, "^17.0.0");
+
+    const body = await app.inject({
+      method: "GET",
+      url: "/libraries/catalog",
+      headers: bearer(ana.accessToken),
+    });
+    expect(body.statusCode).toBe(200);
+    const byName = Object.fromEntries(
+      body
+        .json<{ items: Record<string, unknown>[] }>()
+        .items.map((item) => [item.name, item]),
+    );
+
+    expect(byName.react).toMatchObject({
+      status: "outdated",
+      latestVersion: "19.1.0",
+      outdatedProjects: [{ id: alfa.id, name: "Alfa", version: "^18.2.0" }],
+    });
+    expect(byName.request).toMatchObject({
+      status: "deprecated",
+      latestVersion: "2.88.2",
+      outdatedProjects: [],
+    });
+    expect(byName.zod).toMatchObject({
+      status: null,
+      latestVersion: null,
+      outdatedProjects: [],
+    });
+    expect(byName.lodash).toMatchObject({
+      status: null,
+      latestVersion: "4.17.21",
+      outdatedProjects: [],
+    });
+  });
+});
+
 describe("GET /libraries/catalog/facets (Postgres real)", () => {
   it("oferece só as categorias que a coluna da Home mostra pro usuário (efetiva se usa, global se não), sem vazar as de outro usuário", async () => {
     const { app, ana, bruno, alfa, ids } = await setup();

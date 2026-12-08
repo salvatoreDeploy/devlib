@@ -1,10 +1,16 @@
 import type { LibraryOverviewRecord } from "../repositories/libraries.repository";
 import type {
   CatalogFacets,
+  CatalogLibraryRecord,
   CatalogFilters,
   EffectiveCategoryRow,
   LibrariesCatalogDataRepository,
 } from "../repositories/libraries-catalog.repository";
+import {
+  computeAssociationStatus,
+  worstStatus,
+  type LibraryStatus,
+} from "./library-status";
 
 export type { CatalogFacets, CatalogFilters };
 export type LibrariesCatalogRepository = LibrariesCatalogDataRepository;
@@ -19,8 +25,15 @@ export type EffectiveCategory = {
   projects: { id: string; name: string }[];
 };
 
+export type OutdatedProject = { id: string; name: string; version: string };
+
 export type LibraryCatalogRecord = LibraryOverviewRecord & {
   effectiveCategories: EffectiveCategory[];
+  // pior status entre os projetos do usuário (null: não usada ou sem dado)
+  status: LibraryStatus | null;
+  latestVersion: string | null;
+  // projetos do usuário em que a lib está desatualizada, por nome
+  outdatedProjects: OutdatedProject[];
 };
 
 export type LibrariesCatalogPage = {
@@ -69,6 +82,30 @@ function groupEffectiveCategories(
   return result;
 }
 
+function libraryStatus(
+  library: CatalogLibraryRecord,
+  associations: EffectiveCategoryRow[],
+): Pick<LibraryCatalogRecord, "status" | "outdatedProjects"> {
+  const outdatedProjects: OutdatedProject[] = [];
+  const statuses = associations.map(({ version, projectId, projectName }) => {
+    const input = { version, latestVersion: library.latestVersion };
+    // a versão atrasada é informação mesmo quando a depreciação vence no status
+    if (
+      version &&
+      computeAssociationStatus({ ...input, deprecated: null }) === "outdated"
+    ) {
+      outdatedProjects.push({ id: projectId, name: projectName, version });
+    }
+    return computeAssociationStatus({
+      ...input,
+      deprecated: library.deprecated,
+    });
+  });
+
+  outdatedProjects.sort((a, b) => collator.compare(a.name, b.name));
+  return { status: worstStatus(statuses), outdatedProjects };
+}
+
 export async function listLibrariesCatalog(
   repository: LibrariesCatalogRepository,
   userId: string,
@@ -94,17 +131,21 @@ export async function listLibrariesCatalog(
     ({ items, total } = await fetchPage(currentPage));
   }
 
-  const effective = groupEffectiveCategories(
-    await repository.findEffectiveCategories(
-      userId,
-      items.map((item) => item.id),
-    ),
+  const associations = await repository.findEffectiveCategories(
+    userId,
+    items.map((item) => item.id),
   );
+  const effective = groupEffectiveCategories(associations);
 
   return {
-    items: items.map((item) => ({
+    // a mensagem de depreciação fica no detalhe da biblioteca; aqui só o status
+    items: items.map(({ deprecated, ...item }) => ({
       ...item,
       effectiveCategories: effective.get(item.id) ?? [],
+      ...libraryStatus(
+        { ...item, deprecated },
+        associations.filter((row) => row.libraryId === item.id),
+      ),
     })),
     total,
     page: currentPage,

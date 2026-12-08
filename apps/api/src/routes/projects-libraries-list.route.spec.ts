@@ -36,6 +36,8 @@ const libraryAssociation = {
   notes: null,
   version: "1.2.3",
   projectCategoryId: "category-own",
+  latestVersion: "2.0.0",
+  deprecated: null,
   createdAt: new Date("2026-09-03T00:00:00Z"),
   updatedAt: new Date("2026-09-03T00:00:00Z"),
 };
@@ -76,8 +78,11 @@ describe("GET /projects/:id/libraries", () => {
         categoryId: "category-1",
         version: "1.2.3",
         projectCategoryId: "category-own",
+        status: "outdated",
+        latestVersion: "2.0.0",
       },
     ]);
+    expect(response.json()[0]).not.toHaveProperty("deprecated");
   });
 
   it("retorna 200 com array vazio quando o projeto não tem bibliotecas associadas", async () => {

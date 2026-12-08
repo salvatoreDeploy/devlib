@@ -37,6 +37,8 @@ function fakeRepository(
           createdAt: date,
           updatedAt: date,
           projectsCount: 1,
+          latestVersion: "19.1.0",
+          deprecated: null,
         },
       ],
       total: 1,
@@ -48,6 +50,7 @@ function fakeRepository(
         categoryName: "Frontend",
         projectId: "p-1",
         projectName: "DevLib",
+        version: "^18.2.0",
       },
     ]),
     findCatalogFacets: vi.fn().mockResolvedValue({
@@ -83,7 +86,7 @@ function getCatalog(
 }
 
 describe("GET /libraries/catalog", () => {
-  it("responde 200 com { items, total, page, pageSize } e as categorias efetivas de cada biblioteca", async () => {
+  it("responde 200 com { items, total, page, pageSize }, as categorias efetivas e o status de cada biblioteca", async () => {
     const repository = fakeRepository();
 
     const response = await getCatalog(repository);
@@ -106,6 +109,9 @@ describe("GET /libraries/catalog", () => {
               projects: [{ id: "p-1", name: "DevLib" }],
             },
           ],
+          status: "outdated",
+          latestVersion: "19.1.0",
+          outdatedProjects: [{ id: "p-1", name: "DevLib", version: "^18.2.0" }],
         },
       ],
       total: 1,

@@ -40,6 +40,18 @@ const projectLibraryResponseSchema = z.object({
     .describe(
       "Categoria da biblioteca neste projeto (global ou do próprio projeto), ou null quando o projeto usa a categoria global da biblioteca (`categoryId`). Categoria efetiva = projectCategoryId ?? categoryId.",
     ),
+  status: z
+    .enum(["up_to_date", "outdated", "deprecated"])
+    .nullable()
+    .describe(
+      "Status da biblioteca neste projeto. `outdated`: a major mínima de `version` (ex: `^18.2.0` → 18) está abaixo da major mais recente; `deprecated`: o npm marca o pacote como depreciado (vale mesmo sem `version`). null sem dado: biblioteca sem vínculo/verificação, sem `version` ou com `version` não interpretável.",
+    ),
+  latestVersion: z
+    .string()
+    .nullable()
+    .describe(
+      "Versão mais recente do pacote guardada na última verificação, ou null.",
+    ),
   createdAt: z.date().describe("Data/hora de criação da biblioteca."),
   updatedAt: z
     .date()
