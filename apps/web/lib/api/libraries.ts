@@ -1,4 +1,5 @@
 import { authenticatedFetch } from "./http-client";
+import type { LibraryStatus } from "./projects";
 
 export type CreateLibraryInput = {
   name: string;
@@ -62,8 +63,15 @@ export type EffectiveCategory = {
   projects: { id: string; name: string }[];
 };
 
+export type OutdatedProject = { id: string; name: string; version: string };
+
 export type LibraryCatalogItem = LibraryOverview & {
   effectiveCategories: EffectiveCategory[];
+  // pior status entre os projetos do usuário (null: não usada ou sem dado)
+  status: LibraryStatus | null;
+  latestVersion: string | null;
+  // projetos do usuário em que a lib está desatualizada, por nome
+  outdatedProjects: OutdatedProject[];
 };
 
 export type LibrariesCatalogPage = {

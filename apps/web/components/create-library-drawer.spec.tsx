@@ -231,6 +231,9 @@ describe("CreateLibraryDrawer", () => {
         updatedAt: "2026-09-03T00:00:00.000Z",
         projectsCount: 0,
         effectiveCategories: [],
+        status: null,
+        latestVersion: null,
+        outdatedProjects: [],
       };
     }
 
@@ -361,6 +364,8 @@ describe("CreateLibraryDrawer", () => {
           notes: null,
           version: null,
           projectCategoryId: null,
+          status: null,
+          latestVersion: null,
           createdAt: "2026-09-03T00:00:00.000Z",
           updatedAt: "2026-09-03T00:00:00.000Z",
         },

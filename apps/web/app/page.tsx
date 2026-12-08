@@ -11,13 +11,13 @@ import {
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Plus, SearchX } from "lucide-react";
 import { Header } from "@/components/header";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CreateProjectDrawer } from "@/components/create-project-drawer";
 import { CreateLibraryDrawer } from "@/components/create-library-drawer";
 import { LibraryDetailDrawer } from "@/components/library-detail-drawer";
 import { ProjectCard } from "@/components/project-card";
 import { EffectiveCategoryChips } from "@/components/effective-category-chips";
+import { LibraryStatusBadge } from "@/components/library-status-badge";
 import { HomeLibrariesToolbar } from "@/components/home-libraries-toolbar";
 import { ListPagination } from "@/components/list-pagination";
 import {
@@ -48,6 +48,7 @@ import {
   type HomeLibrariesFilters,
 } from "../lib/home-libraries-filters";
 import { getCategories } from "../lib/api/categories";
+import { catalogStatusTooltip } from "../lib/library-status";
 import { useRequireAuth } from "../lib/use-require-auth";
 
 const PROJECTS_GRID_LIMIT = 4;
@@ -311,7 +312,10 @@ function HomeContent() {
                             />
                           </TableCell>
                           <TableCell>
-                            <Badge variant="updated">Atualizada</Badge>
+                            <LibraryStatusBadge
+                              status={library.status}
+                              tooltip={catalogStatusTooltip(library)}
+                            />
                           </TableCell>
                           <TableCell className="text-muted-foreground">
                             {projectsCountLabel(library.projectsCount)}

@@ -31,6 +31,8 @@ const library: ProjectLibrary = {
   notes: null,
   version: "0.31.2",
   projectCategoryId: null,
+  status: null,
+  latestVersion: null,
   createdAt: "2026-09-03T00:00:00.000Z",
   updatedAt: "2026-09-03T00:00:00.000Z",
 };

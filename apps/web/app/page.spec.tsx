@@ -107,6 +107,9 @@ function catalogItem(
     updatedAt: "2026-09-03T00:00:00.000Z",
     projectsCount: 0,
     effectiveCategories: [],
+    status: null,
+    latestVersion: null,
+    outdatedProjects: [],
     ...extra,
   };
 }
@@ -422,6 +425,61 @@ describe("Home page", () => {
     expect(screen.getByText("Nenhum projeto")).not.toBeNull();
   });
 
+  it("coluna Status mostra o pior status real de cada lib e '—' sem dado (não mais 'Atualizada' fixo)", async () => {
+    login();
+    vi.mocked(getLibrariesCatalog).mockResolvedValue(
+      catalogPage([
+        catalogItem("react", {
+          projectsCount: 2,
+          status: "outdated",
+          latestVersion: "19.1.0",
+          outdatedProjects: [{ id: "p-1", name: "Alfa", version: "^18.2.0" }],
+        }),
+        catalogItem("request", { projectsCount: 1, status: "deprecated" }),
+        catalogItem("zod", { projectsCount: 1, status: "up_to_date" }),
+        catalogItem("lodash"),
+      ]),
+    );
+    renderHome();
+
+    const rowOf = async (name: string) =>
+      (await screen.findByText(name)).closest("tr") as HTMLElement;
+    expect((await rowOf("react")).textContent).toContain("Desatualizada");
+    expect((await rowOf("request")).textContent).toContain("Depreciada");
+    expect((await rowOf("zod")).textContent).toContain("Atualizada");
+    expect((await rowOf("lodash")).textContent).toContain("—");
+    expect((await rowOf("lodash")).textContent).not.toContain("Atualizada");
+  });
+
+  it("o badge de desatualizada tem tooltip com os projetos atrás e a versão mais recente", async () => {
+    const user = userEvent.setup();
+    login();
+    vi.mocked(getLibrariesCatalog).mockResolvedValue(
+      catalogPage([
+        catalogItem("react", {
+          projectsCount: 2,
+          status: "outdated",
+          latestVersion: "19.1.0",
+          outdatedProjects: [
+            { id: "p-1", name: "Alfa", version: "^18.2.0" },
+            { id: "p-2", name: "Beta", version: "~17.0.2" },
+          ],
+        }),
+      ]),
+    );
+    renderHome();
+
+    await user.hover(await screen.findByText("Desatualizada"));
+
+    expect(
+      (
+        await screen.findAllByText(
+          "Desatualizada em Alfa (^18.2.0), Beta (~17.0.2) — mais recente 19.1.0",
+        )
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("mostra '1 projeto' no singular quando projectsCount é 1", async () => {
     login();
     vi.mocked(getLibrariesCatalog).mockResolvedValue(
@@ -469,6 +527,7 @@ describe("Home page", () => {
       notes: "ORM leve",
       createdAt: "2026-09-03T00:00:00.000Z",
       updatedAt: "2026-09-03T00:00:00.000Z",
+      package: null,
     });
     vi.mocked(getLibraryProjects).mockResolvedValue([]);
     renderHome();
