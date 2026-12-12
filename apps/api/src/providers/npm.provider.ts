@@ -8,6 +8,8 @@ import { z } from "zod";
 
 export const NPM_REGISTRY_URL = "https://registry.npmjs.org";
 export const NPM_TIMEOUT_MS = 5000;
+// resultados por busca (autopreenchimento no cadastro de biblioteca)
+export const NPM_SEARCH_SIZE = 8;
 
 export type NpmPackageInfo = {
   name: string;
@@ -18,6 +20,12 @@ export type NpmPackageInfo = {
   license: string | null;
   homepageUrl: string | null;
   repositoryUrl: string | null;
+};
+
+export type NpmSearchResult = {
+  name: string;
+  version: string;
+  description: string | null;
 };
 
 export class InvalidNpmPackageNameError extends Error {
@@ -60,6 +68,17 @@ const manifestSchema = z.object({
   license: z.unknown().optional(),
   homepage: z.unknown().optional(),
   repository: z.unknown().optional(),
+});
+
+// resposta de /-/v1/search: só `objects` é exigido; cada item é validado à
+// parte pra um resultado malformado não derrubar a busca inteira
+const searchResponseSchema = z.object({ objects: z.array(z.unknown()) });
+const searchItemSchema = z.object({
+  package: z.object({
+    name: z.string().min(1),
+    version: z.string().min(1),
+    description: z.unknown().optional(),
+  }),
 });
 
 function nonEmptyString(value: unknown): string | null {
@@ -154,13 +173,8 @@ export function createNpmProvider({
   registryUrl = NPM_REGISTRY_URL,
   timeoutMs = NPM_TIMEOUT_MS,
 }: NpmProviderOptions = {}) {
-  async function getPackage(name: string): Promise<NpmPackageInfo> {
-    if (!isValidNpmPackageName(name)) {
-      throw new InvalidNpmPackageNameError(name);
-    }
-
-    // "@types/node" → "@types%2Fnode" (o registry espera o "/" codificado)
-    const url = `${registryUrl}/${name.replace("/", "%2F")}/latest`;
+  // GET com timeout; rede/abort → NpmRegistryUnavailableError
+  async function request(url: string): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -176,6 +190,26 @@ export function createNpmProvider({
     } finally {
       clearTimeout(timer);
     }
+    return response;
+  }
+
+  async function readJson(response: Response): Promise<unknown> {
+    try {
+      return await response.json();
+    } catch {
+      throw new NpmRegistryUnavailableError();
+    }
+  }
+
+  async function getPackage(name: string): Promise<NpmPackageInfo> {
+    if (!isValidNpmPackageName(name)) {
+      throw new InvalidNpmPackageNameError(name);
+    }
+
+    // "@types/node" → "@types%2Fnode" (o registry espera o "/" codificado)
+    const response = await request(
+      `${registryUrl}/${name.replace("/", "%2F")}/latest`,
+    );
 
     if (response.status === 404) {
       throw new NpmPackageNotFoundError(name);
@@ -184,14 +218,7 @@ export function createNpmProvider({
       throw new NpmRegistryUnavailableError();
     }
 
-    let body: unknown;
-    try {
-      body = await response.json();
-    } catch {
-      throw new NpmRegistryUnavailableError();
-    }
-
-    const parsed = manifestSchema.safeParse(body);
+    const parsed = manifestSchema.safeParse(await readJson(response));
     if (!parsed.success) {
       throw new NpmRegistryUnavailableError();
     }
@@ -208,5 +235,35 @@ export function createNpmProvider({
     };
   }
 
-  return { getPackage, registryUrl, timeoutMs };
+  async function searchPackages(query: string): Promise<NpmSearchResult[]> {
+    const params = new URLSearchParams({
+      text: query,
+      size: String(NPM_SEARCH_SIZE),
+    });
+    const response = await request(`${registryUrl}/-/v1/search?${params}`);
+    if (!response.ok) {
+      throw new NpmRegistryUnavailableError();
+    }
+
+    const parsed = searchResponseSchema.safeParse(await readJson(response));
+    if (!parsed.success) {
+      throw new NpmRegistryUnavailableError();
+    }
+
+    const results: NpmSearchResult[] = [];
+    for (const item of parsed.data.objects) {
+      const valid = searchItemSchema.safeParse(item);
+      if (valid.success) {
+        const { name, version, description } = valid.data.package;
+        results.push({
+          name,
+          version,
+          description: nonEmptyString(description),
+        });
+      }
+    }
+    return results.slice(0, NPM_SEARCH_SIZE);
+  }
+
+  return { getPackage, searchPackages, registryUrl, timeoutMs };
 }
