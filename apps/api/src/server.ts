@@ -139,6 +139,10 @@ import {
   type LibrariesCatalogRouteOptions,
 } from "./routes/libraries-catalog.route";
 import {
+  packagesNpmSearchRoute,
+  type PackagesNpmSearchRouteOptions,
+} from "./routes/packages-npm-search.route";
+import {
   usersMeGetRoute,
   type UsersMeGetRouteOptions,
 } from "./routes/users-me-get.route";
@@ -183,6 +187,7 @@ export type BuildServerDeps = RegisterRouteOptions &
   ProjectsLibrariesRefreshRouteOptions &
   LibrariesProjectsListRouteOptions &
   LibrariesCatalogRouteOptions &
+  PackagesNpmSearchRouteOptions &
   UsersMeGetRouteOptions &
   UsersMeUpdateRouteOptions &
   UsersMePhotoRouteOptions & {
@@ -242,6 +247,11 @@ export function buildServer(deps: BuildServerDeps = {}) {
           name: "Categories",
           description:
             "Categorias globais/predefinidas (seedadas, somente leitura via API) e categorias específicas de projeto (CRUD escopado a /projects/:id/categories, restrito ao dono do projeto).",
+        },
+        {
+          name: "Packages",
+          description:
+            "Consulta a registries de pacotes (por enquanto só o npm), sem gravar nada — ex: busca pro autopreenchimento do cadastro de biblioteca.",
         },
         {
           name: "Tags",
@@ -312,6 +322,7 @@ export function buildServer(deps: BuildServerDeps = {}) {
   app.register(librariesPackageLinkRoute, deps);
   app.register(librariesPackageRefreshRoute, deps);
   app.register(librariesPackageUnlinkRoute, deps);
+  app.register(packagesNpmSearchRoute, deps);
   app.register(librariesUpdateRoute, deps);
   app.register(librariesDeleteRoute, deps);
   app.register(categoriesListRoute, deps);

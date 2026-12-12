@@ -273,3 +273,173 @@ describe("npm provider — getPackage", () => {
     expect(provider.timeoutMs).toBe(5000);
   });
 });
+
+function searchResult(name: string, version: string, description?: unknown) {
+  return {
+    package: {
+      name,
+      version,
+      ...(description !== undefined && { description }),
+      // campos que o provider ignora
+      links: { npm: `https://www.npmjs.com/package/${name}` },
+    },
+    score: { final: 1 },
+    searchScore: 100,
+  };
+}
+
+describe("npm provider — searchPackages", () => {
+  it("consulta /-/v1/search com size=8 e devolve nome, versão e descrição", async () => {
+    const { provider, fetchMock } = providerWith(async () =>
+      jsonResponse({
+        objects: [
+          searchResult("react", "19.0.0", "React is a JavaScript library."),
+          searchResult("react-dom", "19.0.0"),
+        ],
+        total: 2,
+      }),
+    );
+
+    const result = await provider.searchPackages("react");
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://registry.test/-/v1/search?text=react&size=8",
+    );
+    expect(result).toEqual([
+      {
+        name: "react",
+        version: "19.0.0",
+        description: "React is a JavaScript library.",
+      },
+      { name: "react-dom", version: "19.0.0", description: null },
+    ]);
+  });
+
+  it("codifica o termo na query string", async () => {
+    const { provider, fetchMock } = providerWith(async () =>
+      jsonResponse({ objects: [] }),
+    );
+
+    await provider.searchPackages("@types/node & co");
+
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://registry.test/-/v1/search?text=%40types%2Fnode+%26+co&size=8",
+    );
+  });
+
+  it("nunca devolve mais de 8 resultados", async () => {
+    const objects = Array.from({ length: 12 }, (_, i) =>
+      searchResult(`pkg-${i}`, "1.0.0"),
+    );
+    const { provider } = providerWith(async () => jsonResponse({ objects }));
+
+    const result = await provider.searchPackages("pkg");
+
+    expect(result).toHaveLength(8);
+    expect(result[0].name).toBe("pkg-0");
+  });
+
+  it("descrição vazia ou que não é texto vira null", async () => {
+    const { provider } = providerWith(async () =>
+      jsonResponse({
+        objects: [
+          searchResult("a", "1.0.0", "   "),
+          searchResult("b", "1.0.0", { text: "x" }),
+          searchResult("c", "1.0.0", "  com espaços  "),
+        ],
+      }),
+    );
+
+    const result = await provider.searchPackages("x");
+
+    expect(result.map((item) => item.description)).toEqual([
+      null,
+      null,
+      "com espaços",
+    ]);
+  });
+
+  it("descarta itens fora do formato sem derrubar a busca", async () => {
+    const { provider } = providerWith(async () =>
+      jsonResponse({
+        objects: [
+          { package: { name: "sem-versao" } },
+          { foo: "bar" },
+          searchResult("ok", "2.0.0"),
+        ],
+      }),
+    );
+
+    const result = await provider.searchPackages("x");
+
+    expect(result).toEqual([
+      { name: "ok", version: "2.0.0", description: null },
+    ]);
+  });
+
+  it("sem resultados devolve lista vazia", async () => {
+    const { provider } = providerWith(async () =>
+      jsonResponse({ objects: [], total: 0 }),
+    );
+
+    await expect(provider.searchPackages("zzz")).resolves.toEqual([]);
+  });
+
+  describe("erros", () => {
+    it("status de erro (ex: 503) vira NpmRegistryUnavailableError", async () => {
+      const { provider } = providerWith(async () =>
+        jsonResponse({ error: "down" }, 503),
+      );
+
+      await expect(provider.searchPackages("react")).rejects.toBeInstanceOf(
+        NpmRegistryUnavailableError,
+      );
+    });
+
+    it("erro de rede vira NpmRegistryUnavailableError", async () => {
+      const { provider } = providerWith(async () => {
+        throw new TypeError("fetch failed");
+      });
+
+      await expect(provider.searchPackages("react")).rejects.toBeInstanceOf(
+        NpmRegistryUnavailableError,
+      );
+    });
+
+    it("resposta sem objects vira NpmRegistryUnavailableError", async () => {
+      const { provider } = providerWith(async () => jsonResponse({ total: 0 }));
+
+      await expect(provider.searchPackages("react")).rejects.toBeInstanceOf(
+        NpmRegistryUnavailableError,
+      );
+    });
+
+    it("corpo que não é JSON vira NpmRegistryUnavailableError", async () => {
+      const { provider } = providerWith(
+        async () => new Response("<html>", { status: 200 }),
+      );
+
+      await expect(provider.searchPackages("react")).rejects.toBeInstanceOf(
+        NpmRegistryUnavailableError,
+      );
+    });
+
+    it("timeout aborta a requisição e vira NpmRegistryUnavailableError", async () => {
+      const { provider, fetchMock } = providerWith(
+        (_url, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "AbortError")),
+            );
+          }),
+        20,
+      );
+
+      await expect(provider.searchPackages("react")).rejects.toBeInstanceOf(
+        NpmRegistryUnavailableError,
+      );
+      expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+    });
+  });
+});
