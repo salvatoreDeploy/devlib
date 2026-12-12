@@ -31,7 +31,11 @@ import {
   CreateLibraryError,
   getLibrariesCatalog,
   Library,
+  linkLibraryPackage,
+  LinkLibraryPackageError,
 } from "../lib/api/libraries";
+import type { NpmPackageSearchResult } from "../lib/api/packages";
+import { NpmPackageSearch } from "@/components/npm-package-search";
 import {
   LIBRARY_DEFAULT,
   ProjectCategorySelect,
@@ -63,6 +67,22 @@ const SEARCH_DEBOUNCE_MS = 300;
 // há rollback, ela continua válida e aparece na busca pra tentar de novo
 class LibraryCreatedButNotAssociatedError extends Error {}
 
+// idem pro vínculo com o npm (feito por último): a biblioteca fica sem
+// vínculo, recuperável pelo "Vincular ao npm" do detalhe
+class LibraryCreatedButNotLinkedError extends Error {
+  constructor(
+    readonly library: Library,
+    readonly reason: string,
+  ) {
+    super(reason);
+  }
+}
+
+type CreateLibraryVariables = CreateLibraryFormValues & {
+  // pacote escolhido na busca do npm; ausente = cria sem vínculo
+  packageName?: string;
+};
+
 type CreateLibraryDrawerProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -85,6 +105,9 @@ export function CreateLibraryDrawer({
   const [associateVersion, setAssociateVersion] = useState("");
   const [associateCategoryId, setAssociateCategoryId] =
     useState(LIBRARY_DEFAULT);
+  const [npmPackage, setNpmPackage] = useState<NpmPackageSearchResult | null>(
+    null,
+  );
   const searchIds = {
     listbox: useId(),
     hint: useId(),
@@ -134,6 +157,8 @@ export function CreateLibraryDrawer({
     handleSubmit,
     reset,
     watch,
+    getValues,
+    setValue,
     formState: { errors },
   } = useForm<CreateLibraryFormValues>({
     resolver: zodResolver(createLibraryFormSchema),
@@ -175,40 +200,76 @@ export function CreateLibraryDrawer({
     setSelectedLibrary(library);
   }
 
+  function selectNpmPackage(pkg: NpmPackageSearchResult) {
+    setNpmPackage(pkg);
+    // escolha explícita: o nome vira o do pacote; a descrição só sugere a
+    // nota quando ela ainda está vazia
+    setValue("name", pkg.name, { shouldValidate: true });
+    if (pkg.description && !getValues("notes")?.trim()) {
+      setValue("notes", pkg.description);
+    }
+  }
+
+  function resetForm() {
+    reset();
+    setNpmPackage(null);
+  }
+
   const mutation = useMutation({
-    mutationFn: async (data: CreateLibraryFormValues) => {
+    mutationFn: async ({ packageName, ...data }: CreateLibraryVariables) => {
       const library = await createLibrary({
         name: data.name,
         ...(data.categoryId ? { categoryId: data.categoryId } : {}),
         ...(data.notes ? { notes: data.notes } : {}),
       });
-      if (!project) {
-        return library;
+      if (project) {
+        const version = data.version?.trim();
+        const categoryId = toAssociationCategoryId(data.projectCategoryId);
+        try {
+          await associateLibraryToProject(project.id, {
+            libraryId: library.id,
+            ...(version ? { version } : {}),
+            ...(categoryId ? { categoryId } : {}),
+          });
+        } catch {
+          throw new LibraryCreatedButNotAssociatedError();
+        }
       }
-      const version = data.version?.trim();
-      const categoryId = toAssociationCategoryId(data.projectCategoryId);
-      try {
-        await associateLibraryToProject(project.id, {
-          libraryId: library.id,
-          ...(version ? { version } : {}),
-          ...(categoryId ? { categoryId } : {}),
-        });
-      } catch {
-        throw new LibraryCreatedButNotAssociatedError();
+      // vínculo por último: falhar aqui não desfaz a criação nem a associação
+      if (packageName) {
+        try {
+          await linkLibraryPackage(library.id, packageName);
+        } catch (error) {
+          throw new LibraryCreatedButNotLinkedError(
+            library,
+            error instanceof LinkLibraryPackageError
+              ? error.message
+              : "erro inesperado",
+          );
+        }
       }
       return library;
     },
-    onSuccess: (library) => {
+    onSuccess: (library, { packageName }) => {
       if (project) {
         invalidateAfterAssociation(project.id, library.id);
         resetSearch();
+      } else if (packageName) {
+        // o status/vínculo aparece no catálogo da Home
+        queryClient.invalidateQueries({ queryKey: ["libraries-catalog"] });
       }
-      reset();
+      resetForm();
       onCreated(library);
     },
     onError: (error) => {
       if (error instanceof LibraryCreatedButNotAssociatedError) {
         queryClient.invalidateQueries({ queryKey: ["libraries-catalog"] });
+      } else if (error instanceof LibraryCreatedButNotLinkedError) {
+        if (project) {
+          invalidateAfterAssociation(project.id, error.library.id);
+        } else {
+          queryClient.invalidateQueries({ queryKey: ["libraries-catalog"] });
+        }
       }
     },
   });
@@ -231,7 +292,7 @@ export function CreateLibraryDrawer({
     onSuccess: (_association, { library }) => {
       invalidateAfterAssociation(project!.id, library.id);
       resetSearch();
-      reset();
+      resetForm();
       onCreated(library);
     },
   });
@@ -327,16 +388,18 @@ export function CreateLibraryDrawer({
   const createErrorMessage =
     mutation.error instanceof LibraryCreatedButNotAssociatedError
       ? "Biblioteca criada no catálogo, mas não foi possível associá-la ao projeto. Busque-a acima para tentar de novo."
-      : mutation.error instanceof CreateLibraryError
-        ? mutation.error.message
-        : "Não foi possível criar a biblioteca. Tente novamente.";
+      : mutation.error instanceof LibraryCreatedButNotLinkedError
+        ? `Biblioteca criada, mas não foi possível vinculá-la ao npm: ${mutation.error.reason.replace(/\.$/, "")}. Vincule pelo detalhe da biblioteca.`
+        : mutation.error instanceof CreateLibraryError
+          ? mutation.error.message
+          : "Não foi possível criar a biblioteca. Tente novamente.";
 
   return (
     <Sheet
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) {
-          reset();
+          resetForm();
           resetSearch();
           mutation.reset();
           associateMutation.reset();
@@ -348,7 +411,9 @@ export function CreateLibraryDrawer({
         <form
           className="flex h-full flex-col gap-4.5 overflow-y-auto"
           noValidate
-          onSubmit={handleSubmit((data) => mutation.mutate(data))}
+          onSubmit={handleSubmit((data) =>
+            mutation.mutate({ ...data, packageName: npmPackage?.name }),
+          )}
         >
           <SheetHeader>
             <SheetTitle>
@@ -562,6 +627,12 @@ export function CreateLibraryDrawer({
               <span className="h-px flex-1 bg-border-faint" />
             </div>
           )}
+
+          <NpmPackageSearch
+            selected={npmPackage}
+            onSelect={selectNpmPackage}
+            onClear={() => setNpmPackage(null)}
+          />
 
           <div className="flex gap-3">
             <div className="flex flex-1 flex-col gap-[7px]">

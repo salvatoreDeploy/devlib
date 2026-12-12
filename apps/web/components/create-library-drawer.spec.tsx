@@ -7,8 +7,14 @@ import {
   createLibrary,
   CreateLibraryError,
   getLibrariesCatalog,
+  linkLibraryPackage,
+  LinkLibraryPackageError,
   type LibraryCatalogItem,
 } from "../lib/api/libraries";
+import {
+  searchNpmPackages,
+  type NpmPackageSearchResult,
+} from "../lib/api/packages";
 import { getCategories, getProjectCategories } from "../lib/api/categories";
 import {
   associateLibraryToProject,
@@ -20,7 +26,19 @@ vi.mock("../lib/api/libraries", async () => {
   const actual = await vi.importActual<typeof import("../lib/api/libraries")>(
     "../lib/api/libraries",
   );
-  return { ...actual, createLibrary: vi.fn(), getLibrariesCatalog: vi.fn() };
+  return {
+    ...actual,
+    createLibrary: vi.fn(),
+    getLibrariesCatalog: vi.fn(),
+    linkLibraryPackage: vi.fn(),
+  };
+});
+
+vi.mock("../lib/api/packages", async () => {
+  const actual = await vi.importActual<typeof import("../lib/api/packages")>(
+    "../lib/api/packages",
+  );
+  return { ...actual, searchNpmPackages: vi.fn() };
 });
 
 vi.mock("../lib/api/categories", async () => {
@@ -48,10 +66,53 @@ const category = {
   createdAt: "2026-09-03T00:00:00.000Z",
 };
 
+const drizzleOrm: NpmPackageSearchResult = {
+  name: "drizzle-orm",
+  version: "0.44.2",
+  description: "Drizzle ORM is a lightweight TypeScript ORM",
+};
+const drizzleSeed: NpmPackageSearchResult = {
+  name: "drizzle-seed",
+  version: "0.3.1",
+  description: null,
+};
+
+function linkedDetail(libraryId: string, packageName: string) {
+  return {
+    id: libraryId,
+    name: packageName,
+    categoryId: null,
+    notes: null,
+    createdAt: "2026-09-03T00:00:00.000Z",
+    updatedAt: "2026-09-03T00:00:00.000Z",
+    package: {
+      ecosystem: "npm",
+      name: packageName,
+      latestVersion: "0.44.2",
+      deprecated: null,
+      description: null,
+      license: "Apache-2.0",
+      homepageUrl: null,
+      repositoryUrl: null,
+      checkedAt: "2026-12-12T00:00:00.000Z",
+    },
+  };
+}
+
+// busca "drizzle" no npm e escolhe o pacote pelo nome
+async function pickNpmPackage(name: RegExp) {
+  fireEvent.change(screen.getByLabelText(/buscar no npm/i), {
+    target: { value: "drizzle" },
+  });
+  fireEvent.click(await screen.findByRole("option", { name }));
+}
+
 function renderDrawer(onCreated = vi.fn()) {
   const queryClient = new QueryClient();
+  const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
   return {
     onCreated,
+    invalidateSpy,
     ...render(
       <QueryClientProvider client={queryClient}>
         <CreateLibraryDrawer
@@ -72,6 +133,9 @@ describe("CreateLibraryDrawer", () => {
     vi.mocked(getLibrariesCatalog).mockReset();
     vi.mocked(getProjectLibraries).mockReset();
     vi.mocked(associateLibraryToProject).mockReset();
+    vi.mocked(linkLibraryPackage).mockReset();
+    vi.mocked(searchNpmPackages).mockReset();
+    vi.mocked(searchNpmPackages).mockResolvedValue([drizzleOrm, drizzleSeed]);
   });
 
   it("renderiza título e campos de nome, categoria e notas quando aberto", async () => {
@@ -212,6 +276,201 @@ describe("CreateLibraryDrawer", () => {
       ).not.toBeNull();
     });
     expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  describe("busca no npm", () => {
+    const created = {
+      id: "library-new",
+      name: "drizzle-orm",
+      categoryId: null,
+      notes: "Drizzle ORM is a lightweight TypeScript ORM",
+      createdAt: "2026-09-03T00:00:00.000Z",
+      updatedAt: "2026-09-03T00:00:00.000Z",
+    };
+
+    it("mostra o campo 'Buscar no npm' também fora de um projeto", () => {
+      renderDrawer();
+
+      expect(screen.getByLabelText(/buscar no npm/i)).not.toBeNull();
+    });
+
+    it("escolher um pacote preenche o nome e sugere a descrição como nota", async () => {
+      renderDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+
+      expect(
+        (screen.getByLabelText(/nome da biblioteca/i) as HTMLInputElement)
+          .value,
+      ).toBe("drizzle-orm");
+      expect(
+        (screen.getByLabelText(/notas/i) as HTMLTextAreaElement).value,
+      ).toBe("Drizzle ORM is a lightweight TypeScript ORM");
+      expect(screen.getByText(/será vinculada ao npm/i)).not.toBeNull();
+    });
+
+    it("o nome do pacote substitui o que já estava digitado no nome", async () => {
+      renderDrawer();
+      fireEvent.change(screen.getByLabelText(/nome da biblioteca/i), {
+        target: { value: "drizzle" },
+      });
+
+      await pickNpmPackage(/drizzle-orm/);
+
+      expect(
+        (screen.getByLabelText(/nome da biblioteca/i) as HTMLInputElement)
+          .value,
+      ).toBe("drizzle-orm");
+    });
+
+    it("não sobrescreve notas já escritas", async () => {
+      renderDrawer();
+      fireEvent.change(screen.getByLabelText(/notas/i), {
+        target: { value: "minha nota" },
+      });
+
+      await pickNpmPackage(/drizzle-orm/);
+
+      expect(
+        (screen.getByLabelText(/notas/i) as HTMLTextAreaElement).value,
+      ).toBe("minha nota");
+    });
+
+    it("pacote sem descrição deixa as notas como estão", async () => {
+      renderDrawer();
+
+      await pickNpmPackage(/drizzle-seed/);
+
+      expect(
+        (screen.getByLabelText(/notas/i) as HTMLTextAreaElement).value,
+      ).toBe("");
+    });
+
+    it("Salvar com pacote escolhido cria a biblioteca e já vincula ao npm", async () => {
+      vi.mocked(createLibrary).mockResolvedValue(created);
+      vi.mocked(linkLibraryPackage).mockResolvedValue(
+        linkedDetail("library-new", "drizzle-orm"),
+      );
+      const { onCreated, invalidateSpy } = renderDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+      fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
+      expect(vi.mocked(createLibrary).mock.calls[0]).toEqual([
+        {
+          name: "drizzle-orm",
+          notes: "Drizzle ORM is a lightweight TypeScript ORM",
+        },
+      ]);
+      expect(linkLibraryPackage).toHaveBeenCalledWith(
+        "library-new",
+        "drizzle-orm",
+      );
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["libraries-catalog"],
+      });
+    });
+
+    it("o vínculo vai pro pacote escolhido mesmo se o nome for editado depois", async () => {
+      vi.mocked(createLibrary).mockResolvedValue({
+        ...created,
+        name: "Drizzle",
+      });
+      vi.mocked(linkLibraryPackage).mockResolvedValue(
+        linkedDetail("library-new", "drizzle-orm"),
+      );
+      const { onCreated } = renderDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+      fireEvent.change(screen.getByLabelText(/nome da biblioteca/i), {
+        target: { value: "Drizzle" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalled());
+      expect(vi.mocked(createLibrary).mock.calls[0][0].name).toBe("Drizzle");
+      expect(linkLibraryPackage).toHaveBeenCalledWith(
+        "library-new",
+        "drizzle-orm",
+      );
+    });
+
+    it("desfazer a escolha cria sem vínculo e mantém os campos preenchidos", async () => {
+      vi.mocked(createLibrary).mockResolvedValue(created);
+      const { onCreated } = renderDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /não vincular ao npm \(drizzle-orm\)/i,
+        }),
+      );
+
+      expect(screen.queryByText(/será vinculada ao npm/i)).toBeNull();
+      expect(
+        (screen.getByLabelText(/nome da biblioteca/i) as HTMLInputElement)
+          .value,
+      ).toBe("drizzle-orm");
+
+      fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
+      expect(linkLibraryPackage).not.toHaveBeenCalled();
+    });
+
+    it("sem pacote escolhido, salva sem vincular", async () => {
+      vi.mocked(createLibrary).mockResolvedValue(created);
+      const { onCreated } = renderDrawer();
+
+      fireEvent.change(screen.getByLabelText(/nome da biblioteca/i), {
+        target: { value: "drizzle-orm" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalled());
+      expect(linkLibraryPackage).not.toHaveBeenCalled();
+    });
+
+    it("quando a criação dá certo mas o vínculo falha, avisa com o motivo e mantém o drawer aberto", async () => {
+      vi.mocked(createLibrary).mockResolvedValue(created);
+      vi.mocked(linkLibraryPackage).mockRejectedValue(
+        new LinkLibraryPackageError(
+          'Pacote "drizzle-orm" já está vinculado à biblioteca "drizzle"',
+        ),
+      );
+      const { onCreated, invalidateSpy } = renderDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+      fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+
+      const alert = await screen.findByText(
+        /biblioteca criada, mas não foi possível vinculá-la ao npm/i,
+      );
+      expect(alert.textContent).toContain(
+        'Pacote "drizzle-orm" já está vinculado à biblioteca "drizzle"',
+      );
+      expect(alert.textContent).toMatch(/vincule pelo detalhe da biblioteca/i);
+      expect(onCreated).not.toHaveBeenCalled();
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["libraries-catalog"],
+      });
+    });
+
+    it("se a criação falha, não tenta vincular", async () => {
+      vi.mocked(createLibrary).mockRejectedValue(
+        new CreateLibraryError("Já existe uma biblioteca com esse nome"),
+      );
+      renderDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+      fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+
+      expect(
+        await screen.findByText(/já existe uma biblioteca com esse nome/i),
+      ).not.toBeNull();
+      expect(linkLibraryPackage).not.toHaveBeenCalled();
+    });
   });
 
   describe("aberto de dentro de um projeto", () => {
@@ -762,6 +1021,121 @@ describe("CreateLibraryDrawer", () => {
       });
       expect(invalidateSpy).not.toHaveBeenCalledWith({
         queryKey: ["libraries-overview"],
+      });
+    });
+    it("mostra 'Buscar no npm' na parte de criar uma nova, junto da busca no catálogo", () => {
+      renderProjectDrawer();
+
+      expect(screen.getByLabelText(/buscar no catálogo/i)).not.toBeNull();
+      expect(screen.getByLabelText(/buscar no npm/i)).not.toBeNull();
+    });
+
+    it("Criar e associar com pacote escolhido: cria, associa e por último vincula", async () => {
+      vi.mocked(createLibrary).mockResolvedValue({
+        id: "library-new",
+        name: "drizzle-orm",
+        categoryId: null,
+        notes: "Drizzle ORM is a lightweight TypeScript ORM",
+        createdAt: "2026-09-03T00:00:00.000Z",
+        updatedAt: "2026-09-03T00:00:00.000Z",
+      });
+      vi.mocked(associateLibraryToProject).mockResolvedValue({
+        ...association,
+        libraryId: "library-new",
+      });
+      vi.mocked(linkLibraryPackage).mockResolvedValue(
+        linkedDetail("library-new", "drizzle-orm"),
+      );
+      const { onCreated } = renderProjectDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+      fireEvent.click(
+        screen.getByRole("button", { name: /criar e associar/i }),
+      );
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalled());
+      expect(linkLibraryPackage).toHaveBeenCalledWith(
+        "library-new",
+        "drizzle-orm",
+      );
+      const order = (fn: unknown) =>
+        vi.mocked(fn as () => void).mock.invocationCallOrder[0];
+      expect(order(createLibrary)).toBeLessThan(
+        order(associateLibraryToProject),
+      );
+      expect(order(associateLibraryToProject)).toBeLessThan(
+        order(linkLibraryPackage),
+      );
+    });
+
+    it("a versão no projeto não é preenchida com a do npm", async () => {
+      renderProjectDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+
+      expect(
+        (screen.getByLabelText(/^versão$/i) as HTMLInputElement).value,
+      ).toBe("");
+    });
+
+    it("se a associação falha, não tenta vincular", async () => {
+      vi.mocked(createLibrary).mockResolvedValue({
+        id: "library-new",
+        name: "drizzle-orm",
+        categoryId: null,
+        notes: null,
+        createdAt: "2026-09-03T00:00:00.000Z",
+        updatedAt: "2026-09-03T00:00:00.000Z",
+      });
+      vi.mocked(associateLibraryToProject).mockRejectedValue(
+        new AssociateLibraryToProjectError("erro qualquer"),
+      );
+      renderProjectDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+      fireEvent.click(
+        screen.getByRole("button", { name: /criar e associar/i }),
+      );
+
+      expect(
+        await screen.findByText(
+          /biblioteca criada no catálogo, mas não foi possível associá-la ao projeto/i,
+        ),
+      ).not.toBeNull();
+      expect(linkLibraryPackage).not.toHaveBeenCalled();
+    });
+
+    it("se só o vínculo falha, avisa e já atualiza a lista do projeto (a associação foi feita)", async () => {
+      vi.mocked(createLibrary).mockResolvedValue({
+        id: "library-new",
+        name: "drizzle-orm",
+        categoryId: null,
+        notes: null,
+        createdAt: "2026-09-03T00:00:00.000Z",
+        updatedAt: "2026-09-03T00:00:00.000Z",
+      });
+      vi.mocked(associateLibraryToProject).mockResolvedValue({
+        ...association,
+        libraryId: "library-new",
+      });
+      vi.mocked(linkLibraryPackage).mockRejectedValue(
+        new LinkLibraryPackageError("Não foi possível consultar o npm agora."),
+      );
+      const { onCreated, invalidateSpy } = renderProjectDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+      fireEvent.click(
+        screen.getByRole("button", { name: /criar e associar/i }),
+      );
+
+      expect(
+        await screen.findByText(
+          /biblioteca criada, mas não foi possível vinculá-la ao npm/i,
+        ),
+      ).not.toBeNull();
+      expect(onCreated).not.toHaveBeenCalled();
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["project-libraries", "project-1"],
       });
     });
   });

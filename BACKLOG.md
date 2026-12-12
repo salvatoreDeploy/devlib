@@ -202,9 +202,9 @@ Fica para depois do MVP (v1.1+):
 - [x] Status real das bibliotecas (api + web)
   - [x] API: cálculo puro do status por associação (desatualizada por major, depreciada, sem versão) com `semver`; `GET /projects/:id/libraries` devolve `status` + `latestVersion` por lib e `GET /libraries/catalog` devolve o pior status entre os projetos do usuário (com os projetos em que está atrás)
   - [x] Web: aba Bibliotecas do projeto com coluna Status (badges atualizada/desatualizada/depreciada; "—" sem dado) e botão "Verificar versões" do projeto; Home troca o "ATUALIZADA" fixo pelo pior status, com tooltip dos projetos; desenhado antes no `.pen`
-- [ ] Busca no npm e autopreenchimento no cadastro (api + web)
+- [x] Busca no npm e autopreenchimento no cadastro (api + web)
   - [x] API: `GET /packages/npm/search?q=` pelo provider (`/-/v1/search`, até 8 resultados: nome, versão, descrição), com zod
-  - [ ] Web: drawer "Criar biblioteca" ganha a busca no npm (padrão "Campo de busca com resultados em dropdown" do `docs/FRONTEND.md`, debounce); escolher um pacote preenche o nome, sugere a descrição como nota (sem sobrescrever) e já cria vinculado; desenhado antes no `.pen`
+  - [x] Web: drawer "Criar biblioteca" ganha a busca no npm (padrão "Campo de busca com resultados em dropdown" do `docs/FRONTEND.md`, debounce); escolher um pacote preenche o nome, sugere a descrição como nota (sem sobrescrever) e já cria vinculado; desenhado antes no `.pen`
 - [ ] Snippets de instalação e configuração (db + api + web)
   - [ ] `packages/db`: `libraries.config_snippet` (texto, nulável) + migration; `POST`/`PATCH /libraries` aceitam `configSnippet` (zod)
   - [ ] Web: detalhe da biblioteca mostra "Instalação" (`npm i <pacote>` com copiar, só com vínculo npm) e "Configuração básica" (bloco mono); modo edição ganha o campo; desenhado antes no `.pen`
