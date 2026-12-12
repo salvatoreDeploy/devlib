@@ -12,6 +12,9 @@ export type LibraryRecord = {
   name: string;
   categoryId: string | null;
   notes: string | null;
+  // snippet de configuração básica (Sprint 6). Opcional no tipo: queries com
+  // colunas escolhidas (catálogo, joins) não trazem; quem responde usa `?? null`
+  configSnippet?: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -57,6 +60,7 @@ export type LibrariesRepository = {
     name: string;
     categoryId?: string | null;
     notes?: string | null;
+    configSnippet?: string | null;
     // vínculo sem metadados (importação); vêm juntos ou nenhum
     ecosystem?: string;
     packageName?: string;
@@ -82,7 +86,13 @@ export type LibrariesRepository = {
   ): Promise<LibraryDetailRecord[]>;
   updateLibrary(
     id: string,
-    data: { name?: string; categoryId?: string | null; notes?: string | null },
+    data: {
+      name?: string;
+      categoryId?: string | null;
+      notes?: string | null;
+      // null limpa
+      configSnippet?: string | null;
+    },
   ): Promise<LibraryRecord | undefined>;
   deleteLibrary(id: string): Promise<void>;
   findLibrariesByProjectId(projectId: string): Promise<ProjectLibraryRecord[]>;
@@ -93,13 +103,21 @@ export type LibrariesRepository = {
 
 export function createLibrariesRepository(db: DbClient): LibrariesRepository {
   return {
-    async insertLibrary({ name, categoryId, notes, ecosystem, packageName }) {
+    async insertLibrary({
+      name,
+      categoryId,
+      notes,
+      configSnippet,
+      ecosystem,
+      packageName,
+    }) {
       const rows = await db
         .insert(libraries)
         .values({
           name,
           categoryId: categoryId ?? null,
           notes: notes ?? null,
+          configSnippet: configSnippet ?? null,
           ...(ecosystem && packageName ? { ecosystem, packageName } : {}),
         })
         .returning();

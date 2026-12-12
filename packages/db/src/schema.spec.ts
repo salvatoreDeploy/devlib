@@ -214,6 +214,15 @@ describe("libraries", () => {
     expect(columns.notes.notNull).toBe(false);
   });
 
+  it("configSnippet (Sprint 6) é texto opcional em config_snippet, sem default", () => {
+    const columns = getTableColumns(libraries);
+
+    expect(columns.configSnippet.name).toBe("config_snippet");
+    expect(columns.configSnippet.getSQLType()).toBe("text");
+    expect(columns.configSnippet.notNull).toBe(false);
+    expect(columns.configSnippet.hasDefault).toBe(false);
+  });
+
   describe("vínculo com o pacote no registry (Sprint 6)", () => {
     const packageColumns = {
       ecosystem: "ecosystem",

@@ -82,6 +82,21 @@ describe("createLibrary", () => {
     });
   });
 
+  it("repassa o configSnippet ao repositório como veio", async () => {
+    const repository = fakeRepository();
+    const snippet = "  indentado\n";
+
+    await createLibrary(repository, {
+      name: "drizzle-orm",
+      configSnippet: snippet,
+    });
+
+    expect(repository.insertLibrary).toHaveBeenCalledWith({
+      name: "drizzle-orm",
+      configSnippet: snippet,
+    });
+  });
+
   it("cria a biblioteca sem categoryId, sem checar categoria", async () => {
     const repository = fakeRepository();
 
@@ -222,6 +237,18 @@ describe("updateLibrary", () => {
     expect(result).toEqual(updated);
     expect(repository.updateLibrary).toHaveBeenCalledWith("library-1", {
       notes: "nota nova",
+    });
+  });
+
+  it("repassa configSnippet (texto ou null pra limpar) ao repositório", async () => {
+    const repository = fakeRepository({
+      updateLibrary: vi.fn().mockResolvedValue(library),
+    });
+
+    await updateLibrary(repository, "library-1", { configSnippet: null });
+
+    expect(repository.updateLibrary).toHaveBeenCalledWith("library-1", {
+      configSnippet: null,
     });
   });
 

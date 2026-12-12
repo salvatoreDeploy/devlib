@@ -214,3 +214,58 @@ describe("bibliotecas só aceitam categoria global (Postgres real)", () => {
     ).toHaveLength(0);
   });
 });
+
+describe("snippet de configuração (Postgres real)", () => {
+  it("cria com configSnippet, troca, limpa com null e o GET devolve o que está gravado", async () => {
+    const app = buildServer();
+    const ana = await signUp(app, "ana@example.com", PASSWORD);
+    const snippet =
+      "export default defineConfig({\n  dialect: 'postgresql',\n});\n";
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/libraries",
+      headers: bearer(ana.accessToken),
+      payload: { name: "drizzle-orm", configSnippet: snippet },
+    });
+    expect(created.statusCode).toBe(201);
+    const { id } = created.json<{ id: string }>();
+
+    const [row] = await getTestDb()
+      .select()
+      .from(libraries)
+      .where(eq(libraries.id, id));
+    expect(row.configSnippet).toBe(snippet);
+
+    const changed = await app.inject({
+      method: "PATCH",
+      url: `/libraries/${id}`,
+      headers: bearer(ana.accessToken),
+      payload: { configSnippet: "outro: true\n" },
+    });
+    expect(changed.json().configSnippet).toBe("outro: true\n");
+
+    const notesOnly = await app.inject({
+      method: "PATCH",
+      url: `/libraries/${id}`,
+      headers: bearer(ana.accessToken),
+      payload: { notes: "nota" },
+    });
+    expect(notesOnly.json().configSnippet).toBe("outro: true\n");
+
+    const cleared = await app.inject({
+      method: "PATCH",
+      url: `/libraries/${id}`,
+      headers: bearer(ana.accessToken),
+      payload: { configSnippet: null },
+    });
+    expect(cleared.statusCode).toBe(200);
+
+    const detail = await app.inject({
+      method: "GET",
+      url: `/libraries/${id}`,
+      headers: bearer(ana.accessToken),
+    });
+    expect(detail.json().configSnippet).toBeNull();
+  });
+});
