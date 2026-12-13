@@ -10,6 +10,13 @@ import {
   AddTagToLibraryError,
   listLibraryTags,
 } from "../lib/api/tags";
+import {
+  getLibrarySnippets,
+  GetLibrarySnippetsError,
+  replaceLibrarySnippets,
+  ReplaceLibrarySnippetsError,
+  type LibrarySnippet,
+} from "../lib/api/snippets";
 
 vi.mock("../lib/api/libraries", async () => {
   const actual = await vi.importActual<typeof import("../lib/api/libraries")>(
@@ -29,6 +36,17 @@ vi.mock("../lib/api/tags", async () => {
   const actual =
     await vi.importActual<typeof import("../lib/api/tags")>("../lib/api/tags");
   return { ...actual, listLibraryTags: vi.fn(), addTagToLibrary: vi.fn() };
+});
+
+vi.mock("../lib/api/snippets", async () => {
+  const actual = await vi.importActual<typeof import("../lib/api/snippets")>(
+    "../lib/api/snippets",
+  );
+  return {
+    ...actual,
+    getLibrarySnippets: vi.fn(),
+    replaceLibrarySnippets: vi.fn(),
+  };
 });
 
 const library = {
@@ -77,9 +95,37 @@ function nameInput() {
   return screen.getByLabelText(/nome da biblioteca/i) as HTMLInputElement;
 }
 
-function configInput() {
-  return screen.getByLabelText(/configuração básica/i) as HTMLTextAreaElement;
+function titleInput(index: number) {
+  return screen.getByLabelText(
+    `Nome do arquivo ${index + 1}`,
+  ) as HTMLInputElement;
 }
+
+function contentInput(index: number) {
+  return screen.getByLabelText(
+    `Conteúdo do arquivo ${index + 1}`,
+  ) as HTMLTextAreaElement;
+}
+
+// os arquivos chegam por uma query própria: espera a lista aparecer
+async function waitForSnippets() {
+  await screen.findByRole("button", { name: /adicionar arquivo/i });
+}
+
+const savedSnippets: LibrarySnippet[] = [
+  {
+    id: "snippet-1",
+    title: "drizzle.config.ts",
+    content: "export default defineConfig({});",
+    position: 0,
+  },
+  {
+    id: "snippet-2",
+    title: "src/db/index.ts",
+    content: "export const db = drizzle(url);",
+    position: 1,
+  },
+];
 
 const SNIPPET =
   'import { drizzle } from "drizzle-orm/node-postgres";\n\nexport const db = drizzle(url);';
@@ -92,6 +138,9 @@ describe("EditLibraryForm", () => {
     vi.mocked(listLibraryTags).mockReset();
     vi.mocked(listLibraryTags).mockResolvedValue([]);
     vi.mocked(addTagToLibrary).mockReset();
+    vi.mocked(getLibrarySnippets).mockReset();
+    vi.mocked(getLibrarySnippets).mockResolvedValue([]);
+    vi.mocked(replaceLibrarySnippets).mockReset();
   });
 
   it("mostra o título, deixa claro que edita o catálogo e vem pré-preenchido", async () => {
@@ -219,119 +268,344 @@ describe("EditLibraryForm", () => {
     });
   });
 
-  describe("configuração básica", () => {
-    it("vem pré-preenchida com o snippet salvo e explica que apagar remove", () => {
-      renderForm({ configSnippet: SNIPPET });
-
-      expect(configInput().value).toBe(SNIPPET);
-      expect(screen.getByText(/apague tudo pra remover/i)).not.toBeNull();
-    });
-
-    it("sem snippet salvo, o campo começa vazio", () => {
+  describe("arquivos de configuração", () => {
+    it("vem com os arquivos salvos, na ordem", async () => {
+      vi.mocked(getLibrarySnippets).mockResolvedValue(savedSnippets);
       renderForm();
+      await waitForSnippets();
 
-      expect(configInput().value).toBe("");
+      expect(screen.getByText("Configuração")).not.toBeNull();
+      expect(titleInput(0).value).toBe("drizzle.config.ts");
+      expect(contentInput(0).value).toBe("export default defineConfig({});");
+      expect(titleInput(1).value).toBe("src/db/index.ts");
+      expect(contentInput(1).value).toBe("export const db = drizzle(url);");
+      // o textarea antigo de configuração básica sai do form
+      expect(screen.queryByLabelText(/configuração básica/i)).toBeNull();
     });
 
-    it("snippet alterado é enviado como digitado, sem trim (indentação importa)", async () => {
-      vi.mocked(updateLibrary).mockResolvedValue(library);
-      const user = userEvent.setup();
+    it("sem arquivos salvos, a lista começa vazia", async () => {
       renderForm();
+      await waitForSnippets();
 
-      await user.click(configInput());
-      await user.paste("  const db = drizzle(pool);\n");
-      await user.click(screen.getByRole("button", { name: /salvar/i }));
-
-      await waitFor(() => {
-        expect(updateLibrary).toHaveBeenCalledWith("library-1", {
-          name: "drizzle-orm",
-          categoryId: "category-1",
-          notes: "ORM leve",
-          configSnippet: "  const db = drizzle(pool);\n",
-        });
-      });
+      expect(screen.queryByLabelText("Nome do arquivo 1")).toBeNull();
     });
 
-    it("apagar um snippet salvo envia configSnippet: null", async () => {
+    it("adicionar um arquivo e salvar: PATCH da biblioteca e depois PUT da lista (título com trim, conteúdo como digitado)", async () => {
+      const saved = [
+        {
+          id: "snippet-1",
+          title: "drizzle.config.ts",
+          content: "  dialect: 'postgresql',\n",
+          position: 0,
+        },
+      ];
       vi.mocked(updateLibrary).mockResolvedValue(library);
+      vi.mocked(replaceLibrarySnippets).mockResolvedValue(saved);
       const user = userEvent.setup();
-      renderForm({ configSnippet: SNIPPET });
+      const { onSaved, queryClient } = renderForm();
+      await waitForSnippets();
 
-      await user.clear(configInput());
-      await user.click(screen.getByRole("button", { name: /salvar/i }));
-
-      await waitFor(() => {
-        expect(updateLibrary).toHaveBeenCalledWith("library-1", {
-          name: "drizzle-orm",
-          categoryId: "category-1",
-          notes: "ORM leve",
-          configSnippet: null,
-        });
-      });
-    });
-
-    it("deixar só espaços num snippet salvo também limpa (null)", async () => {
-      vi.mocked(updateLibrary).mockResolvedValue(library);
-      const user = userEvent.setup();
-      renderForm({ configSnippet: SNIPPET });
-
-      await user.clear(configInput());
-      await user.paste("   \n  ");
-      await user.click(screen.getByRole("button", { name: /salvar/i }));
-
-      await waitFor(() => {
-        expect(vi.mocked(updateLibrary).mock.calls[0][1]).toMatchObject({
-          configSnippet: null,
-        });
-      });
-    });
-
-    it("snippet sem mudança não é enviado", async () => {
-      vi.mocked(updateLibrary).mockResolvedValue(library);
-      const user = userEvent.setup();
-      renderForm({ configSnippet: SNIPPET });
-
-      await user.click(screen.getByRole("button", { name: /salvar/i }));
-
-      await waitFor(() => {
-        expect(updateLibrary).toHaveBeenCalled();
-      });
-      expect(vi.mocked(updateLibrary).mock.calls[0][1]).not.toHaveProperty(
-        "configSnippet",
+      await user.click(
+        screen.getByRole("button", { name: /adicionar arquivo/i }),
       );
-    });
-
-    it("campo vazio sem snippet salvo não envia a chave", async () => {
-      vi.mocked(updateLibrary).mockResolvedValue(library);
-      const user = userEvent.setup();
-      renderForm();
-
-      await user.click(configInput());
-      await user.paste("   ");
+      await user.type(titleInput(0), "  drizzle.config.ts ");
+      await user.click(contentInput(0));
+      await user.paste("  dialect: 'postgresql',\n");
       await user.click(screen.getByRole("button", { name: /salvar/i }));
 
       await waitFor(() => {
-        expect(updateLibrary).toHaveBeenCalled();
+        expect(onSaved).toHaveBeenCalledWith(library);
       });
-      expect(vi.mocked(updateLibrary).mock.calls[0][1]).not.toHaveProperty(
-        "configSnippet",
+      expect(updateLibrary).toHaveBeenCalledWith("library-1", {
+        name: "drizzle-orm",
+        categoryId: "category-1",
+        notes: "ORM leve",
+      });
+      expect(replaceLibrarySnippets).toHaveBeenCalledWith("library-1", [
+        { title: "drizzle.config.ts", content: "  dialect: 'postgresql',\n" },
+      ]);
+      expect(vi.mocked(updateLibrary).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(replaceLibrarySnippets).mock.invocationCallOrder[0],
       );
+      expect(
+        queryClient.getQueryData(["library-snippets", "library-1"]),
+      ).toEqual(saved);
     });
 
-    it("acima de 10.000 caracteres mostra erro e não chama a API", async () => {
+    it("remover um arquivo e salvar envia a lista sem ele", async () => {
+      vi.mocked(getLibrarySnippets).mockResolvedValue(savedSnippets);
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      vi.mocked(replaceLibrarySnippets).mockResolvedValue([]);
       const user = userEvent.setup();
       renderForm();
+      await waitForSnippets();
 
-      await user.click(configInput());
+      await user.click(
+        screen.getByRole("button", { name: "Remover arquivo 1" }),
+      );
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => {
+        expect(replaceLibrarySnippets).toHaveBeenCalledWith("library-1", [
+          {
+            title: "src/db/index.ts",
+            content: "export const db = drizzle(url);",
+          },
+        ]);
+      });
+    });
+
+    it("arquivos sem mudança: não chama o PUT", async () => {
+      vi.mocked(getLibrarySnippets).mockResolvedValue(savedSnippets);
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      const user = userEvent.setup();
+      const { onSaved } = renderForm();
+      await waitForSnippets();
+
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => {
+        expect(onSaved).toHaveBeenCalled();
+      });
+      expect(replaceLibrarySnippets).not.toHaveBeenCalled();
+    });
+
+    it("título vazio mostra erro e não chama a API", async () => {
+      const user = userEvent.setup();
+      renderForm();
+      await waitForSnippets();
+
+      await user.click(
+        screen.getByRole("button", { name: /adicionar arquivo/i }),
+      );
+      await user.click(contentInput(0));
+      await user.paste("const x = 1;");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      expect(await screen.findByText("Dê um nome ao arquivo")).not.toBeNull();
+      expect(updateLibrary).not.toHaveBeenCalled();
+      expect(replaceLibrarySnippets).not.toHaveBeenCalled();
+    });
+
+    it("título repetido (sem diferenciar maiúsculas) mostra erro e não chama a API", async () => {
+      vi.mocked(getLibrarySnippets).mockResolvedValue([savedSnippets[0]]);
+      const user = userEvent.setup();
+      renderForm();
+      await waitForSnippets();
+
+      await user.click(
+        screen.getByRole("button", { name: /adicionar arquivo/i }),
+      );
+      await user.type(titleInput(1), "Drizzle.Config.ts");
+      await user.click(contentInput(1));
+      await user.paste("x");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      expect(
+        await screen.findByText("Já existe um arquivo com esse nome"),
+      ).not.toBeNull();
+      expect(updateLibrary).not.toHaveBeenCalled();
+    });
+
+    it("conteúdo só com espaços mostra erro e não chama a API", async () => {
+      const user = userEvent.setup();
+      renderForm();
+      await waitForSnippets();
+
+      await user.click(
+        screen.getByRole("button", { name: /adicionar arquivo/i }),
+      );
+      await user.type(titleInput(0), ".env");
+      await user.click(contentInput(0));
+      await user.paste("   \n ");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      expect(
+        await screen.findByText("O conteúdo do arquivo não pode ficar vazio"),
+      ).not.toBeNull();
+      expect(updateLibrary).not.toHaveBeenCalled();
+    });
+
+    it("conteúdo acima de 10.000 caracteres mostra erro e não chama a API", async () => {
+      const user = userEvent.setup();
+      renderForm();
+      await waitForSnippets();
+
+      await user.click(
+        screen.getByRole("button", { name: /adicionar arquivo/i }),
+      );
+      await user.type(titleInput(0), ".env");
+      await user.click(contentInput(0));
       await user.paste("x".repeat(10_001));
       await user.click(screen.getByRole("button", { name: /salvar/i }));
 
       expect(
         await screen.findByText(
-          "A configuração básica deve ter no máximo 10.000 caracteres",
+          "O conteúdo do arquivo deve ter no máximo 10.000 caracteres",
         ),
       ).not.toBeNull();
       expect(updateLibrary).not.toHaveBeenCalled();
+    });
+
+    it("com 10 arquivos, 'Adicionar arquivo' fica desabilitado", async () => {
+      vi.mocked(getLibrarySnippets).mockResolvedValue(
+        Array.from({ length: 10 }, (_, index) => ({
+          id: `snippet-${index}`,
+          title: `arquivo-${index}.ts`,
+          content: "x",
+          position: index,
+        })),
+      );
+      renderForm();
+      await waitForSnippets();
+
+      expect(
+        (
+          screen.getByRole("button", {
+            name: /adicionar arquivo/i,
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
+    });
+
+    it("PUT falhando depois do PATCH avisa que a biblioteca foi salva e os arquivos não, e não sai do formulário", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      vi.mocked(replaceLibrarySnippets).mockRejectedValue(
+        new ReplaceLibrarySnippetsError(
+          "Títulos de arquivo não podem se repetir",
+        ),
+      );
+      const user = userEvent.setup();
+      const { onSaved } = renderForm();
+      await waitForSnippets();
+
+      await user.click(
+        screen.getByRole("button", { name: /adicionar arquivo/i }),
+      );
+      await user.type(titleInput(0), ".env");
+      await user.click(contentInput(0));
+      await user.paste("DB_URL=");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Biblioteca salva, mas os arquivos de configuração não: Títulos de arquivo não podem se repetir",
+      );
+      expect(onSaved).not.toHaveBeenCalled();
+    });
+
+    it("se a busca dos arquivos falha, mostra o erro e Salvar não mexe nos arquivos", async () => {
+      vi.mocked(getLibrarySnippets).mockRejectedValue(
+        new GetLibrarySnippetsError("Falha ao buscar os arquivos"),
+      );
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      const user = userEvent.setup();
+      const { onSaved } = renderForm({ configSnippet: SNIPPET });
+
+      expect(
+        await screen.findByText("Falha ao buscar os arquivos"),
+      ).not.toBeNull();
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => {
+        expect(onSaved).toHaveBeenCalled();
+      });
+      expect(replaceLibrarySnippets).not.toHaveBeenCalled();
+      // o snippet antigo não é limpo sem ter sido migrado
+      expect(updateLibrary).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(updateLibrary).mock.calls[0][1]).not.toHaveProperty(
+        "configSnippet",
+      );
+    });
+
+    describe("transição do snippet antigo (configSnippet)", () => {
+      it("sem arquivos e com configSnippet, a lista começa com o arquivo 'Configuração'", async () => {
+        renderForm({ configSnippet: SNIPPET });
+        await waitForSnippets();
+
+        expect(titleInput(0).value).toBe("Configuração");
+        expect(contentInput(0).value).toBe(SNIPPET);
+      });
+
+      it("salvar migra: PUT com o arquivo e depois PATCH limpando configSnippet", async () => {
+        const cleared = { ...library, configSnippet: null };
+        vi.mocked(updateLibrary)
+          .mockResolvedValueOnce({ ...library, configSnippet: SNIPPET })
+          .mockResolvedValueOnce(cleared);
+        vi.mocked(replaceLibrarySnippets).mockResolvedValue([
+          { id: "s-1", title: "Configuração", content: SNIPPET, position: 0 },
+        ]);
+        const user = userEvent.setup();
+        const { onSaved } = renderForm({ configSnippet: SNIPPET });
+        await waitForSnippets();
+
+        await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+        await waitFor(() => {
+          expect(onSaved).toHaveBeenCalledWith(cleared);
+        });
+        expect(vi.mocked(updateLibrary).mock.calls[0][1]).not.toHaveProperty(
+          "configSnippet",
+        );
+        expect(replaceLibrarySnippets).toHaveBeenCalledWith("library-1", [
+          { title: "Configuração", content: SNIPPET },
+        ]);
+        expect(updateLibrary).toHaveBeenLastCalledWith("library-1", {
+          configSnippet: null,
+        });
+        expect(
+          vi.mocked(replaceLibrarySnippets).mock.invocationCallOrder[0],
+        ).toBeLessThan(vi.mocked(updateLibrary).mock.invocationCallOrder[1]);
+      });
+
+      it("remover o arquivo migrado e salvar só limpa configSnippet (sem PUT)", async () => {
+        vi.mocked(updateLibrary).mockResolvedValue(library);
+        const user = userEvent.setup();
+        renderForm({ configSnippet: SNIPPET });
+        await waitForSnippets();
+
+        await user.click(
+          screen.getByRole("button", { name: "Remover arquivo 1" }),
+        );
+        await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+        await waitFor(() => {
+          expect(updateLibrary).toHaveBeenLastCalledWith("library-1", {
+            configSnippet: null,
+          });
+        });
+        expect(replaceLibrarySnippets).not.toHaveBeenCalled();
+      });
+
+      it("com arquivos já salvos, configSnippet não entra na lista nem é limpo", async () => {
+        vi.mocked(getLibrarySnippets).mockResolvedValue(savedSnippets);
+        vi.mocked(updateLibrary).mockResolvedValue(library);
+        const user = userEvent.setup();
+        const { onSaved } = renderForm({ configSnippet: SNIPPET });
+        await waitForSnippets();
+
+        expect(titleInput(0).value).toBe("drizzle.config.ts");
+        await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+        await waitFor(() => {
+          expect(onSaved).toHaveBeenCalled();
+        });
+        expect(updateLibrary).toHaveBeenCalledTimes(1);
+      });
+
+      it("PUT falhando não limpa configSnippet", async () => {
+        vi.mocked(updateLibrary).mockResolvedValue(library);
+        vi.mocked(replaceLibrarySnippets).mockRejectedValue(
+          new ReplaceLibrarySnippetsError("erro"),
+        );
+        const user = userEvent.setup();
+        renderForm({ configSnippet: SNIPPET });
+        await waitForSnippets();
+
+        await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+        expect(await screen.findByRole("alert")).not.toBeNull();
+        expect(updateLibrary).toHaveBeenCalledTimes(1);
+      });
     });
   });
 
