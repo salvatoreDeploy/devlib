@@ -206,7 +206,7 @@ Fica para depois do MVP (v1.1+):
   - [x] API: `GET /packages/npm/search?q=` pelo provider (`/-/v1/search`, até 8 resultados: nome, versão, descrição), com zod
   - [x] Web: drawer "Criar biblioteca" ganha a busca no npm (padrão "Campo de busca com resultados em dropdown" do `docs/FRONTEND.md`, debounce); escolher um pacote preenche o nome, sugere a descrição como nota (sem sobrescrever) e já cria vinculado; desenhado antes no `.pen`
 - [ ] Snippets de instalação e configuração (db + api + web)
-  - [ ] `packages/db`: `libraries.config_snippet` (texto, nulável) + migration; `POST`/`PATCH /libraries` aceitam `configSnippet` (zod)
+  - [x] `packages/db`: `libraries.config_snippet` (texto, nulável) + migration; `POST`/`PATCH /libraries` aceitam `configSnippet` (zod)
   - [ ] Web: detalhe da biblioteca mostra "Instalação" (`npm i <pacote>` com copiar, só com vínculo npm) e "Configuração básica" (bloco mono); modo edição ganha o campo; desenhado antes no `.pen`
 - [ ] Resumo e filtro por status na Home (api + web)
   - [ ] API: `GET /libraries/catalog` aceita filtro `status` e as facetas devolvem as contagens por status

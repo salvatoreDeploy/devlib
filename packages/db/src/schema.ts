@@ -99,6 +99,9 @@ export const libraries = pgTable(
     name: text("name").notNull().unique(),
     categoryId: uuid("category_id").references(() => categories.id),
     notes: text("notes"),
+    // snippet de configuração básica (Sprint 6), guardado como veio — é
+    // código, indentação e quebras de linha importam
+    configSnippet: text("config_snippet"),
     // vínculo com o pacote no registry (Sprint 6). O `name` do catálogo é
     // livre ("tailwind css"); o pacote real fica aqui ("tailwindcss"). Sem
     // vínculo, sem versão/status — nunca deduzido pelo nome

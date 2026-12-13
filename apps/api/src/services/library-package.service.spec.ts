@@ -280,6 +280,7 @@ describe("toLibraryResponse", () => {
       name: "tailwind css",
       categoryId: null,
       notes: null,
+      configSnippet: null,
       createdAt: date,
       updatedAt: date,
       package: null,

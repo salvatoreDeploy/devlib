@@ -12,6 +12,17 @@ import { createCategoriesRepository } from "../repositories/categories.repositor
 import { createAuthenticateMiddleware } from "../middleware/authenticate";
 import type { AuthConfig } from "../config/env";
 
+// snippet de configuração (Sprint 6): gravado exatamente como veio (sem trim —
+// é código); só vazio/só espaços e acima de 10.000 caracteres são recusados.
+// Mesma regra no PATCH (que aceita também null pra limpar).
+export const CONFIG_SNIPPET_MAX_LENGTH = 10_000;
+export const configSnippetSchema = z
+  .string()
+  .max(CONFIG_SNIPPET_MAX_LENGTH)
+  .refine((value) => value.trim().length > 0, {
+    message: "O snippet de configuração não pode ficar vazio.",
+  });
+
 const createLibraryBodySchema = z.object({
   name: z
     .string()
@@ -27,6 +38,11 @@ const createLibraryBodySchema = z.object({
       "Identificador (UUID) de uma categoria global (predefinida). Opcional. Categorias de projeto não são aceitas aqui.",
     ),
   notes: z.string().min(1).optional().describe("Notas livres. Opcional."),
+  configSnippet: configSnippetSchema
+    .optional()
+    .describe(
+      "Snippet de configuração básica (código), gravado como veio. Opcional; até 10.000 caracteres, não pode ser só espaços.",
+    ),
 });
 
 const libraryResponseSchema = z.object({
@@ -42,6 +58,10 @@ const libraryResponseSchema = z.object({
     .string()
     .nullable()
     .describe("Notas livres, ou null quando não informadas."),
+  configSnippet: z
+    .string()
+    .nullable()
+    .describe("Snippet de configuração básica, ou null quando não informado."),
   createdAt: z.date().describe("Data/hora de criação da biblioteca."),
   updatedAt: z
     .date()
@@ -101,7 +121,9 @@ export const librariesCreateRoute: FastifyPluginAsyncZod<
           getLibrariesRepository(),
           request.body,
         );
-        return reply.status(201).send(library);
+        return reply
+          .status(201)
+          .send({ ...library, configSnippet: library.configSnippet ?? null });
       } catch (error) {
         if (error instanceof LibraryNameAlreadyExistsError) {
           return reply.status(409).send({ error: error.message });

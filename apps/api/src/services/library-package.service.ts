@@ -178,6 +178,7 @@ export type LibraryPackageResponse = {
 };
 
 export type LibraryResponse = LibraryRecord & {
+  configSnippet: string | null;
   package: LibraryPackageResponse | null;
 };
 
@@ -200,6 +201,7 @@ export function toLibraryResponse(
 
   return {
     ...library,
+    configSnippet: library.configSnippet ?? null,
     package:
       ecosystem && packageName
         ? {
