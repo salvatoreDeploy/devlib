@@ -62,6 +62,7 @@ const library = {
   name: "drizzle-orm",
   categoryId: "category-1",
   notes: "ORM leve, migrations explícitas",
+  configSnippet: null as string | null,
   createdAt: "2026-09-03T00:00:00.000Z",
   updatedAt: "2026-09-03T00:00:00.000Z",
   package: null,
@@ -158,6 +159,105 @@ describe("LibraryDetailDrawer", () => {
     expect(
       await screen.findByRole("button", { name: /vincular ao npm/i }),
     ).not.toBeNull();
+  });
+
+  describe("snippets de instalação e configuração", () => {
+    const linkedPackage = {
+      ecosystem: "npm",
+      name: "drizzle-orm",
+      latestVersion: "0.45.2",
+      deprecated: null,
+      description: null,
+      license: null,
+      homepageUrl: null,
+      repositoryUrl: null,
+      checkedAt: null,
+    };
+    const snippet =
+      'import { drizzle } from "drizzle-orm/node-postgres";\n\nexport const db = drizzle(process.env.DATABASE_URL);';
+
+    it("com vínculo npm, mostra 'Instalação' com o comando do pacote vinculado (não do nome da biblioteca)", async () => {
+      vi.mocked(getLibrary).mockResolvedValue({
+        ...library,
+        name: "Drizzle",
+        package: linkedPackage,
+      });
+      vi.mocked(getLibraryProjects).mockResolvedValue([]);
+      renderDrawer();
+
+      expect(await screen.findByText("Instalação")).not.toBeNull();
+      expect(screen.getByText("npm i drizzle-orm")).not.toBeNull();
+    });
+
+    it("copiar a instalação grava o comando na área de transferência", async () => {
+      const user = userEvent.setup();
+      vi.mocked(getLibrary).mockResolvedValue({
+        ...library,
+        package: linkedPackage,
+      });
+      vi.mocked(getLibraryProjects).mockResolvedValue([]);
+      renderDrawer();
+
+      await user.click(
+        await screen.findByRole("button", {
+          name: "Copiar comando de instalação",
+        }),
+      );
+
+      expect(await navigator.clipboard.readText()).toBe("npm i drizzle-orm");
+    });
+
+    it("sem vínculo npm, não mostra 'Instalação'", async () => {
+      vi.mocked(getLibrary).mockResolvedValue(library);
+      vi.mocked(getLibraryProjects).mockResolvedValue([]);
+      renderDrawer();
+
+      await screen.findByRole("button", { name: /vincular ao npm/i });
+      expect(screen.queryByText("Instalação")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Copiar comando de instalação" }),
+      ).toBeNull();
+    });
+
+    it("mostra 'Configuração básica' com o snippet como foi salvo, com botão de copiar", async () => {
+      const user = userEvent.setup();
+      vi.mocked(getLibrary).mockResolvedValue({
+        ...library,
+        configSnippet: snippet,
+      });
+      vi.mocked(getLibraryProjects).mockResolvedValue([]);
+      const { baseElement } = renderDrawer();
+
+      expect(await screen.findByText("Configuração básica")).not.toBeNull();
+      const blocks = Array.from(baseElement.querySelectorAll("pre"));
+      expect(blocks.map((pre) => pre.textContent)).toContain(snippet);
+
+      await user.click(
+        screen.getByRole("button", { name: "Copiar configuração básica" }),
+      );
+      expect(await navigator.clipboard.readText()).toBe(snippet);
+    });
+
+    it("sem snippet, mostra 'Sem configuração básica.'", async () => {
+      vi.mocked(getLibrary).mockResolvedValue(library);
+      vi.mocked(getLibraryProjects).mockResolvedValue([]);
+      renderDrawer();
+
+      expect(await screen.findByText("Configuração básica")).not.toBeNull();
+      expect(screen.getByText("Sem configuração básica.")).not.toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Copiar configuração básica" }),
+      ).toBeNull();
+    });
+  });
+
+  it("o conteúdo do drawer rola na vertical (snippet grande não corta o resto)", async () => {
+    vi.mocked(getLibrary).mockResolvedValue(library);
+    vi.mocked(getLibraryProjects).mockResolvedValue([]);
+    renderDrawer();
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.className).toMatch(/overflow-y-auto/);
   });
 
   it("mostra 'Sem categoria' quando a biblioteca não tem categoryId", async () => {

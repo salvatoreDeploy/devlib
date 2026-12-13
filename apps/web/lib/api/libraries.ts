@@ -12,6 +12,9 @@ export type Library = {
   name: string;
   categoryId: string | null;
   notes: string | null;
+  // snippet de configuração básica (Sprint 6): vem no create, no PATCH e no
+  // GET /libraries/:id; as listagens não trazem o campo
+  configSnippet?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -33,6 +36,7 @@ export type LibraryPackage = {
 // GET /libraries/:id e as rotas de pacote devolvem o bloco package; o PATCH
 // e as listagens, não
 export type LibraryDetail = Library & {
+  configSnippet: string | null;
   package: LibraryPackage | null;
 };
 
@@ -40,6 +44,8 @@ export type UpdateLibraryInput = {
   name?: string;
   categoryId?: string;
   notes?: string;
+  // null limpa; o texto vai como digitado (sem trim — é código)
+  configSnippet?: string | null;
 };
 
 export type LibraryProject = {

@@ -159,6 +159,33 @@ describe("updateLibrary", () => {
     );
   });
 
+  it("envia configSnippet como veio (sem trim) e null pra limpar", async () => {
+    const library = {
+      id: "library-1",
+      name: "drizzle-orm",
+      categoryId: null,
+      notes: null,
+      configSnippet: null,
+      createdAt: "2026-09-03T00:00:00.000Z",
+      updatedAt: "2026-09-03T00:00:00.000Z",
+    };
+    vi.mocked(authenticatedFetch).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(library),
+    } as Response);
+
+    const result = await updateLibrary("library-1", { configSnippet: null });
+    await updateLibrary("library-1", { configSnippet: "  db.connect();\n" });
+
+    expect(result.configSnippet).toBeNull();
+    expect(vi.mocked(authenticatedFetch).mock.calls[0][1]?.body).toBe(
+      JSON.stringify({ configSnippet: null }),
+    );
+    expect(vi.mocked(authenticatedFetch).mock.calls[1][1]?.body).toBe(
+      JSON.stringify({ configSnippet: "  db.connect();\n" }),
+    );
+  });
+
   it("lança UpdateLibraryError com a mensagem da API quando a atualização falha", async () => {
     vi.mocked(authenticatedFetch).mockResolvedValue({
       ok: false,

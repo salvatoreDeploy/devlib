@@ -36,6 +36,7 @@ const library = {
   name: "drizzle-orm",
   categoryId: "category-1",
   notes: "ORM leve",
+  configSnippet: null as string | null,
   createdAt: "2026-09-03T00:00:00.000Z",
   updatedAt: "2026-09-03T00:00:00.000Z",
 };
@@ -55,7 +56,7 @@ const categories = [
   },
 ];
 
-function renderForm() {
+function renderForm(overrides: Partial<typeof library> = {}) {
   const queryClient = new QueryClient();
   const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
   const onCancel = vi.fn();
@@ -63,7 +64,7 @@ function renderForm() {
   render(
     <QueryClientProvider client={queryClient}>
       <EditLibraryForm
-        library={library}
+        library={{ ...library, ...overrides }}
         onCancel={onCancel}
         onSaved={onSaved}
       />
@@ -75,6 +76,13 @@ function renderForm() {
 function nameInput() {
   return screen.getByLabelText(/nome da biblioteca/i) as HTMLInputElement;
 }
+
+function configInput() {
+  return screen.getByLabelText(/configuração básica/i) as HTMLTextAreaElement;
+}
+
+const SNIPPET =
+  'import { drizzle } from "drizzle-orm/node-postgres";\n\nexport const db = drizzle(url);';
 
 describe("EditLibraryForm", () => {
   beforeEach(() => {
@@ -208,6 +216,122 @@ describe("EditLibraryForm", () => {
         name: "drizzle-orm",
         categoryId: "category-1",
       });
+    });
+  });
+
+  describe("configuração básica", () => {
+    it("vem pré-preenchida com o snippet salvo e explica que apagar remove", () => {
+      renderForm({ configSnippet: SNIPPET });
+
+      expect(configInput().value).toBe(SNIPPET);
+      expect(screen.getByText(/apague tudo pra remover/i)).not.toBeNull();
+    });
+
+    it("sem snippet salvo, o campo começa vazio", () => {
+      renderForm();
+
+      expect(configInput().value).toBe("");
+    });
+
+    it("snippet alterado é enviado como digitado, sem trim (indentação importa)", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      const user = userEvent.setup();
+      renderForm();
+
+      await user.click(configInput());
+      await user.paste("  const db = drizzle(pool);\n");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => {
+        expect(updateLibrary).toHaveBeenCalledWith("library-1", {
+          name: "drizzle-orm",
+          categoryId: "category-1",
+          notes: "ORM leve",
+          configSnippet: "  const db = drizzle(pool);\n",
+        });
+      });
+    });
+
+    it("apagar um snippet salvo envia configSnippet: null", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      const user = userEvent.setup();
+      renderForm({ configSnippet: SNIPPET });
+
+      await user.clear(configInput());
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => {
+        expect(updateLibrary).toHaveBeenCalledWith("library-1", {
+          name: "drizzle-orm",
+          categoryId: "category-1",
+          notes: "ORM leve",
+          configSnippet: null,
+        });
+      });
+    });
+
+    it("deixar só espaços num snippet salvo também limpa (null)", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      const user = userEvent.setup();
+      renderForm({ configSnippet: SNIPPET });
+
+      await user.clear(configInput());
+      await user.paste("   \n  ");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => {
+        expect(vi.mocked(updateLibrary).mock.calls[0][1]).toMatchObject({
+          configSnippet: null,
+        });
+      });
+    });
+
+    it("snippet sem mudança não é enviado", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      const user = userEvent.setup();
+      renderForm({ configSnippet: SNIPPET });
+
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => {
+        expect(updateLibrary).toHaveBeenCalled();
+      });
+      expect(vi.mocked(updateLibrary).mock.calls[0][1]).not.toHaveProperty(
+        "configSnippet",
+      );
+    });
+
+    it("campo vazio sem snippet salvo não envia a chave", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      const user = userEvent.setup();
+      renderForm();
+
+      await user.click(configInput());
+      await user.paste("   ");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => {
+        expect(updateLibrary).toHaveBeenCalled();
+      });
+      expect(vi.mocked(updateLibrary).mock.calls[0][1]).not.toHaveProperty(
+        "configSnippet",
+      );
+    });
+
+    it("acima de 10.000 caracteres mostra erro e não chama a API", async () => {
+      const user = userEvent.setup();
+      renderForm();
+
+      await user.click(configInput());
+      await user.paste("x".repeat(10_001));
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      expect(
+        await screen.findByText(
+          "A configuração básica deve ter no máximo 10.000 caracteres",
+        ),
+      ).not.toBeNull();
+      expect(updateLibrary).not.toHaveBeenCalled();
     });
   });
 

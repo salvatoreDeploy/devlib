@@ -42,6 +42,7 @@ const base = {
   name: "drizzle-orm",
   categoryId: null,
   notes: null,
+  configSnippet: null,
   createdAt: "2026-09-03T00:00:00.000Z",
   updatedAt: "2026-09-03T00:00:00.000Z",
 };

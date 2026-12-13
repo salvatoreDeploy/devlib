@@ -525,6 +525,7 @@ describe("Home page", () => {
       name: "drizzle-orm",
       categoryId: null,
       notes: "ORM leve",
+      configSnippet: null,
       createdAt: "2026-09-03T00:00:00.000Z",
       updatedAt: "2026-09-03T00:00:00.000Z",
       package: null,
