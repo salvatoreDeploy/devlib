@@ -29,16 +29,13 @@ const client = {
   position: 1,
 };
 
-function renderView(legacySnippet: string | null = null) {
+function renderView() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <LibrarySnippetsView
-        libraryId="library-1"
-        legacySnippet={legacySnippet}
-      />
+      <LibrarySnippetsView libraryId="library-1" />
     </QueryClientProvider>,
   );
 }
@@ -104,24 +101,6 @@ describe("LibrarySnippetsView", () => {
 
     expect(await screen.findByText("Nenhuma configuração.")).not.toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
-  });
-
-  it("sem arquivos mas com o snippet antigo (configSnippet), mostra ele numa aba 'Configuração'", async () => {
-    vi.mocked(getLibrarySnippets).mockResolvedValue([]);
-    const { baseElement } = renderView("const db = drizzle(pool);");
-
-    expect(
-      await screen.findByRole("tab", { name: "Configuração" }),
-    ).not.toBeNull();
-    expect(visibleCode(baseElement)).toEqual(["const db = drizzle(pool);"]);
-  });
-
-  it("com arquivos, ignora o snippet antigo", async () => {
-    vi.mocked(getLibrarySnippets).mockResolvedValue([config]);
-    renderView("const db = drizzle(pool);");
-
-    const tabs = await screen.findAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["drizzle.config.ts"]);
   });
 
   it("mostra a mensagem da API quando a busca falha", async () => {

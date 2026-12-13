@@ -5,7 +5,6 @@ import {
   LibraryNotFoundError,
 } from "../services/library-snippets.service";
 import { createAuthenticateMiddleware } from "../middleware/authenticate";
-import { configSnippetSchema } from "./libraries-create.route";
 import {
   createLibrarySnippetsRepositoryGetter,
   librarySnippetsErrorResponseSchema,
@@ -16,6 +15,17 @@ import {
 
 export const LIBRARY_SNIPPETS_MAX_COUNT = 10;
 export const LIBRARY_SNIPPET_TITLE_MAX_LENGTH = 120;
+export const LIBRARY_SNIPPET_CONTENT_MAX_LENGTH = 10_000;
+
+// conteúdo gravado exatamente como veio (sem trim — é código: indentação e
+// quebras de linha importam); só vazio/só espaços e acima de 10.000
+// caracteres são recusados
+const snippetContentSchema = z
+  .string()
+  .max(LIBRARY_SNIPPET_CONTENT_MAX_LENGTH)
+  .refine((value) => value.trim().length > 0, {
+    message: "O conteúdo do snippet não pode ficar vazio.",
+  });
 
 const snippetBodySchema = z.object({
   title: z
@@ -26,8 +36,7 @@ const snippetBodySchema = z.object({
     .describe(
       "Nome do arquivo ou rótulo (ex: `drizzle.config.ts`), com espaços nas pontas removidos; até 120 caracteres.",
     ),
-  // sem trim: é código — mesma regra do antigo configSnippet
-  content: configSnippetSchema.describe(
+  content: snippetContentSchema.describe(
     "Código, gravado como veio. Até 10.000 caracteres, não pode ser só espaços.",
   ),
 });

@@ -70,7 +70,6 @@ const library = {
   name: "drizzle-orm",
   categoryId: "category-1",
   notes: "ORM leve, migrations explícitas",
-  configSnippet: null as string | null,
   createdAt: "2026-09-03T00:00:00.000Z",
   updatedAt: "2026-09-03T00:00:00.000Z",
   package: null,

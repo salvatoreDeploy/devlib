@@ -76,7 +76,7 @@ const library = {
 
 describe("createLibrariesRepository", () => {
   describe("insertLibrary", () => {
-    it("insere e retorna a biblioteca criada, com categoryId/notes/configSnippet nulos quando omitidos", async () => {
+    it("insere e retorna a biblioteca criada, com categoryId/notes nulos quando omitidos", async () => {
       const { db, values } = fakeDbForInsert(library);
 
       const repository = createLibrariesRepository(db);
@@ -87,24 +87,7 @@ describe("createLibrariesRepository", () => {
         name: "drizzle-orm",
         categoryId: null,
         notes: null,
-        configSnippet: null,
       });
-    });
-
-    it("insere com o configSnippet informado, sem mexer no conteúdo", async () => {
-      const { db, values } = fakeDbForInsert(library);
-      const snippet =
-        "export default defineConfig({\n  dialect: 'postgresql',\n});\n";
-
-      const repository = createLibrariesRepository(db);
-      await repository.insertLibrary({
-        name: "drizzle-orm",
-        configSnippet: snippet,
-      });
-
-      expect(values).toHaveBeenCalledWith(
-        expect.objectContaining({ configSnippet: snippet }),
-      );
     });
 
     it("insere com categoryId e notes informados", async () => {
@@ -121,7 +104,6 @@ describe("createLibrariesRepository", () => {
         name: "drizzle-orm",
         categoryId: "category-1",
         notes: "ORM leve, migrations explícitas",
-        configSnippet: null,
       });
     });
 
@@ -139,7 +121,6 @@ describe("createLibrariesRepository", () => {
         name: "drizzle-orm",
         categoryId: null,
         notes: null,
-        configSnippet: null,
         ecosystem: "npm",
         packageName: "drizzle-orm",
       });
@@ -376,17 +357,6 @@ describe("createLibrariesRepository", () => {
         }),
       );
       expect(where).toHaveBeenCalledOnce();
-    });
-
-    it("configSnippet null limpa o snippet (vai como null no SET)", async () => {
-      const { db, set } = fakeDbForUpdate([{ ...library }]);
-
-      const repository = createLibrariesRepository(db);
-      await repository.updateLibrary("library-1", { configSnippet: null });
-
-      expect(set).toHaveBeenCalledWith(
-        expect.objectContaining({ configSnippet: null }),
-      );
     });
 
     it("retorna undefined quando o id não existe", async () => {
