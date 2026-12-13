@@ -59,10 +59,6 @@ const libraryResponseSchema = z.object({
     .string()
     .nullable()
     .describe("Notas livres, ou null quando não informadas."),
-  configSnippet: z
-    .string()
-    .nullable()
-    .describe("Snippet de configuração básica, ou null quando não informado."),
   createdAt: z.date().describe("Data/hora de criação da biblioteca."),
   updatedAt: z
     .date()

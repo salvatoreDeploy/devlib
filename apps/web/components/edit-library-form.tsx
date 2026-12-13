@@ -181,34 +181,20 @@ export function EditLibraryForm({
     retry: false,
   });
   const snippetsInitialized = useRef(false);
-  // o configSnippet antigo entrou na lista como arquivo "Configuração"
-  const legacyPrefilled = useRef(false);
 
   useEffect(() => {
     if (snippetsInitialized.current || !snippetsQuery.data) return;
     snippetsInitialized.current = true;
-    // transição: sem arquivos, o configSnippet antigo vira o primeiro
-    // arquivo — ao salvar ele vai pelo PUT e a coluna é limpa
-    legacyPrefilled.current =
-      snippetsQuery.data.length === 0 && Boolean(library.configSnippet);
     replaceSnippetFields(
-      legacyPrefilled.current
-        ? [{ title: "Configuração", content: library.configSnippet ?? "" }]
-        : snippetsQuery.data.map(({ title, content }) => ({ title, content })),
+      snippetsQuery.data.map(({ title, content }) => ({ title, content })),
     );
-  }, [snippetsQuery.data, library.configSnippet, replaceSnippetFields]);
+  }, [snippetsQuery.data, replaceSnippetFields]);
 
   // o PATCH não devolve o bloco package: mescla pra não sumir com o
   // vínculo do detalhe até o refetch
   function applyUpdatedLibrary(updated: Library) {
     queryClient.setQueryData<LibraryDetail>(["library", library.id], (old) =>
-      old
-        ? { ...old, ...updated }
-        : {
-            ...updated,
-            configSnippet: updated.configSnippet ?? null,
-            package: null,
-          },
+      old ? { ...old, ...updated } : { ...updated, package: null },
     );
     queryClient.invalidateQueries({ queryKey: ["library", library.id] });
     queryClient.invalidateQueries({ queryKey: ["libraries-catalog"] });
@@ -225,7 +211,7 @@ export function EditLibraryForm({
     mutationFn: async (data: EditLibraryFormValues) => {
       // a API ainda não aceita null: categoria/notas vazias não são enviadas
       // (o valor antigo fica) — ver aviso no formulário
-      let updated = await updateLibrary(library.id, {
+      const updated = await updateLibrary(library.id, {
         name: data.name,
         ...(data.categoryId ? { categoryId: data.categoryId } : {}),
         ...(data.notes?.trim() ? { notes: data.notes } : {}),
@@ -251,14 +237,6 @@ export function EditLibraryForm({
             }`,
           );
         }
-      }
-
-      // transição: o configSnippet antigo só é limpo depois que os arquivos
-      // foram salvos (ou removidos de propósito) — nunca antes do PUT, e só
-      // se ele entrou na lista (com arquivos já salvos, ele nem aparece)
-      if (legacyPrefilled.current && library.configSnippet != null) {
-        updated = await updateLibrary(library.id, { configSnippet: null });
-        applyUpdatedLibrary(updated);
       }
 
       return updated;

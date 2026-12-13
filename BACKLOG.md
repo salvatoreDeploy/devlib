@@ -212,7 +212,7 @@ Fica para depois do MVP (v1.1+):
   > Substitui o campo único `config_snippet` (configuração espalhada em vários arquivos, ex: Drizzle). A coluna só sai depois que o web usar a tabela nova; a cópia dos dados vai na mesma migration que a remove.
   - [x] `packages/db` + API: tabela `library_snippets` (`library_id` com cascade, `title`, `content`, `position`) + migration; `GET /libraries/:id/snippets` (rota própria, ordenados — ver `docs/DECISIONS.md`); `PUT /libraries/:id/snippets` substitui a lista (até 10, título até 120, conteúdo até 10.000 sem trim), com zod; `configSnippet` segue funcionando
   - [x] Web: detalhe mostra os snippets em abas por título (`CodeBlock` com copiar); modo edição ganha a lista (título + textarea mono, adicionar/remover) salva pelo `PUT`; desenhado antes no `.pen`
-  - [ ] `packages/db` + API: migration copia cada `config_snippet` não nulo pra um snippet "Configuração" e remove a coluna; `configSnippet` sai de `POST`/`PATCH`/`GET /libraries`
+  - [x] `packages/db` + API: migration copia cada `config_snippet` não nulo pra um snippet "Configuração" e remove a coluna; `configSnippet` sai de `POST`/`PATCH`/`GET /libraries`
   - [ ] Web: drawer "Criar biblioteca" ganha "+ Configuração" recolhida (título + textarea mono), salva como snippets depois da criação, nos modos Home e projeto; desenhado antes no `.pen`
 - [ ] Pacotes complementares na instalação (db + api + web)
   > Ex: drizzle-orm precisa de `pg` e de `drizzle-kit` como dev. Só com vínculo npm; sem PyPI, sem adicionar peers sozinho e sem preencher pela importação do `package.json`.

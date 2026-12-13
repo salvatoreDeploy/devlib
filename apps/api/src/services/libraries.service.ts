@@ -59,7 +59,6 @@ export type CreateLibraryInput = {
   name: string;
   categoryId?: string;
   notes?: string;
-  configSnippet?: string;
 };
 
 export async function createLibrary(
@@ -110,8 +109,6 @@ export type UpdateLibraryInput = {
   name?: string;
   categoryId?: string;
   notes?: string;
-  // null limpa o snippet
-  configSnippet?: string | null;
 };
 
 export async function updateLibrary(

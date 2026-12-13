@@ -215,57 +215,36 @@ describe("bibliotecas só aceitam categoria global (Postgres real)", () => {
   });
 });
 
-describe("snippet de configuração (Postgres real)", () => {
-  it("cria com configSnippet, troca, limpa com null e o GET devolve o que está gravado", async () => {
+describe("configSnippet removido (Postgres real)", () => {
+  it("configSnippet enviado no POST/PATCH é ignorado e não volta em nenhuma resposta", async () => {
     const app = buildServer();
     const ana = await signUp(app, "ana@example.com", PASSWORD);
-    const snippet =
-      "export default defineConfig({\n  dialect: 'postgresql',\n});\n";
 
     const created = await app.inject({
       method: "POST",
       url: "/libraries",
       headers: bearer(ana.accessToken),
-      payload: { name: "drizzle-orm", configSnippet: snippet },
+      payload: { name: "drizzle-orm", configSnippet: "dialect: pg\n" },
     });
     expect(created.statusCode).toBe(201);
+    expect(created.json()).not.toHaveProperty("configSnippet");
     const { id } = created.json<{ id: string }>();
-
-    const [row] = await getTestDb()
-      .select()
-      .from(libraries)
-      .where(eq(libraries.id, id));
-    expect(row.configSnippet).toBe(snippet);
 
     const changed = await app.inject({
       method: "PATCH",
       url: `/libraries/${id}`,
       headers: bearer(ana.accessToken),
-      payload: { configSnippet: "outro: true\n" },
+      payload: { notes: "nota", configSnippet: null },
     });
-    expect(changed.json().configSnippet).toBe("outro: true\n");
-
-    const notesOnly = await app.inject({
-      method: "PATCH",
-      url: `/libraries/${id}`,
-      headers: bearer(ana.accessToken),
-      payload: { notes: "nota" },
-    });
-    expect(notesOnly.json().configSnippet).toBe("outro: true\n");
-
-    const cleared = await app.inject({
-      method: "PATCH",
-      url: `/libraries/${id}`,
-      headers: bearer(ana.accessToken),
-      payload: { configSnippet: null },
-    });
-    expect(cleared.statusCode).toBe(200);
+    expect(changed.statusCode).toBe(200);
+    expect(changed.json()).not.toHaveProperty("configSnippet");
 
     const detail = await app.inject({
       method: "GET",
       url: `/libraries/${id}`,
       headers: bearer(ana.accessToken),
     });
-    expect(detail.json().configSnippet).toBeNull();
+    expect(detail.json()).not.toHaveProperty("configSnippet");
+    expect(detail.json().notes).toBe("nota");
   });
 });

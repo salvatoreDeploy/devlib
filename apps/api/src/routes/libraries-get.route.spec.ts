@@ -112,37 +112,29 @@ describe("GET /libraries/:id", () => {
     expect(response.json()).toMatchObject({ id: "library-1" });
   });
 
-  it("devolve configSnippet: o texto quando existe, null quando não", async () => {
-    const library = {
-      id: "library-1",
-      name: "drizzle-orm",
-      categoryId: null,
-      notes: null,
-      createdAt: new Date("2026-09-03T00:00:00Z"),
-      updatedAt: new Date("2026-09-03T00:00:00Z"),
-    };
-    const findLibraryById = vi
-      .fn()
-      .mockResolvedValueOnce({ ...library, configSnippet: "dialect: pg\n" })
-      .mockResolvedValueOnce(library);
+  it("não devolve mais configSnippet (substituído por /libraries/:id/snippets)", async () => {
     const app = buildServer({
-      librariesRepository: fakeLibrariesRepository({ findLibraryById }),
+      librariesRepository: fakeLibrariesRepository({
+        findLibraryById: vi.fn().mockResolvedValue({
+          id: "library-1",
+          name: "drizzle-orm",
+          categoryId: null,
+          notes: null,
+          createdAt: new Date("2026-09-03T00:00:00Z"),
+          updatedAt: new Date("2026-09-03T00:00:00Z"),
+        }),
+      }),
       authConfig: fakeAuthConfig,
     });
 
-    const withSnippet = await app.inject({
-      method: "GET",
-      url: "/libraries/library-1",
-      headers: { authorization: authHeader() },
-    });
-    const withoutSnippet = await app.inject({
+    const response = await app.inject({
       method: "GET",
       url: "/libraries/library-1",
       headers: { authorization: authHeader() },
     });
 
-    expect(withSnippet.json().configSnippet).toBe("dialect: pg\n");
-    expect(withoutSnippet.json().configSnippet).toBeNull();
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).not.toHaveProperty("configSnippet");
   });
 
   it("retorna 404 quando a biblioteca não existe", async () => {

@@ -150,88 +150,23 @@ describe("POST /libraries", () => {
     expect(response.statusCode).toBe(400);
   });
 
-  describe("configSnippet", () => {
-    const snippet =
-      "import { defineConfig } from 'drizzle-kit';\n\nexport default defineConfig({\n  dialect: 'postgresql',\n});\n";
-
-    it("grava o snippet exatamente como veio (sem trim) e devolve na resposta", async () => {
-      const insertLibrary = vi
-        .fn()
-        .mockResolvedValue({ ...library, configSnippet: snippet });
-      const app = buildServer({
-        librariesRepository: fakeLibrariesRepository({ insertLibrary }),
-        authConfig: fakeAuthConfig,
-      });
-
-      const response = await app.inject({
-        method: "POST",
-        url: "/libraries",
-        headers: { authorization: authHeader() },
-        payload: { name: "drizzle-orm", configSnippet: snippet },
-      });
-
-      expect(response.statusCode).toBe(201);
-      expect(insertLibrary).toHaveBeenCalledWith(
-        expect.objectContaining({ configSnippet: snippet }),
-      );
-      expect(response.json().configSnippet).toBe(snippet);
+  it("configSnippet saiu do contrato: ignorado no body e ausente da resposta", async () => {
+    const insertLibrary = vi.fn().mockResolvedValue(library);
+    const app = buildServer({
+      librariesRepository: fakeLibrariesRepository({ insertLibrary }),
+      authConfig: fakeAuthConfig,
     });
 
-    it("sem configSnippet, responde configSnippet: null", async () => {
-      const app = buildServer({
-        librariesRepository: fakeLibrariesRepository(),
-        authConfig: fakeAuthConfig,
-      });
-
-      const response = await app.inject({
-        method: "POST",
-        url: "/libraries",
-        headers: { authorization: authHeader() },
-        payload: { name: "drizzle-orm" },
-      });
-
-      expect(response.statusCode).toBe(201);
-      expect(response.json().configSnippet).toBeNull();
+    const response = await app.inject({
+      method: "POST",
+      url: "/libraries",
+      headers: { authorization: authHeader() },
+      payload: { name: "drizzle-orm", configSnippet: "dialect: pg\n" },
     });
 
-    it.each([
-      ["vazio", ""],
-      ["só espaços e quebras de linha", "  \n\t "],
-      ["acima de 10.000 caracteres", "a".repeat(10_001)],
-      ["null (no POST basta omitir)", null],
-    ])("400 com configSnippet %s, sem gravar", async (_case, configSnippet) => {
-      const insertLibrary = vi.fn();
-      const app = buildServer({
-        librariesRepository: fakeLibrariesRepository({ insertLibrary }),
-        authConfig: fakeAuthConfig,
-      });
-
-      const response = await app.inject({
-        method: "POST",
-        url: "/libraries",
-        headers: { authorization: authHeader() },
-        payload: { name: "drizzle-orm", configSnippet },
-      });
-
-      expect(response.statusCode).toBe(400);
-      expect(insertLibrary).not.toHaveBeenCalled();
-    });
-
-    it("aceita exatamente 10.000 caracteres", async () => {
-      const app = buildServer({
-        librariesRepository: fakeLibrariesRepository(),
-        authConfig: fakeAuthConfig,
-      });
-
-      const response = await app.inject({
-        method: "POST",
-        url: "/libraries",
-        headers: { authorization: authHeader() },
-        payload: { name: "drizzle-orm", configSnippet: "a".repeat(10_000) },
-      });
-
-      expect(response.statusCode).toBe(201);
-    });
+    expect(response.statusCode).toBe(201);
+    expect(insertLibrary.mock.calls[0][0]).not.toHaveProperty("configSnippet");
+    expect(response.json()).not.toHaveProperty("configSnippet");
   });
 
   it("retorna 401 quando não há token de acesso", async () => {

@@ -227,10 +227,7 @@ function LibraryDetailContent({
         </div>
       )}
 
-      <LibrarySnippetsView
-        libraryId={library.id}
-        legacySnippet={library.configSnippet}
-      />
+      <LibrarySnippetsView libraryId={library.id} />
 
       <div className="flex flex-col gap-2">
         <h3 className="text-[12.5px] font-medium text-secondary-foreground">

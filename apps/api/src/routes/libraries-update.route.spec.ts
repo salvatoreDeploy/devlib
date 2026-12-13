@@ -127,78 +127,25 @@ describe("PATCH /libraries/:id", () => {
     expect(response.statusCode).toBe(404);
   });
 
-  describe("configSnippet", () => {
-    function patch(
-      payload: Record<string, unknown>,
-      updateLibrary = vi.fn().mockResolvedValue(library),
-    ) {
-      const app = buildServer({
-        librariesRepository: fakeLibrariesRepository({ updateLibrary }),
-        authConfig: fakeAuthConfig,
-      });
-      return {
-        updateLibrary,
-        response: app.inject({
-          method: "PATCH",
-          url: "/libraries/library-1",
-          headers: { authorization: authHeader() },
-          payload,
-        }),
-      };
-    }
-
-    it("troca o snippet, gravando como veio, e devolve na resposta", async () => {
-      const snippet = "  module.exports = {\n    plugins: [],\n  };\n";
-      const { updateLibrary, response } = patch(
-        { configSnippet: snippet },
-        vi.fn().mockResolvedValue({ ...library, configSnippet: snippet }),
-      );
-
-      expect((await response).statusCode).toBe(200);
-      expect(updateLibrary).toHaveBeenCalledWith("library-1", {
-        configSnippet: snippet,
-      });
-      expect((await response).json().configSnippet).toBe(snippet);
+  it("configSnippet saiu do contrato: ignorado no body e ausente da resposta", async () => {
+    const updateLibrary = vi.fn().mockResolvedValue(library);
+    const app = buildServer({
+      librariesRepository: fakeLibrariesRepository({ updateLibrary }),
+      authConfig: fakeAuthConfig,
     });
 
-    it("null limpa o snippet", async () => {
-      const { updateLibrary, response } = patch(
-        { configSnippet: null },
-        vi.fn().mockResolvedValue({ ...library, configSnippet: null }),
-      );
-
-      expect((await response).statusCode).toBe(200);
-      expect(updateLibrary).toHaveBeenCalledWith("library-1", {
-        configSnippet: null,
-      });
-      expect((await response).json().configSnippet).toBeNull();
+    const response = await app.inject({
+      method: "PATCH",
+      url: "/libraries/library-1",
+      headers: { authorization: authHeader() },
+      payload: { notes: "nota nova", configSnippet: null },
     });
 
-    it("omitido, não mexe no snippet (nem manda a chave ao repositório)", async () => {
-      const { updateLibrary, response } = patch({ notes: "nota nova" });
-
-      expect((await response).statusCode).toBe(200);
-      expect(updateLibrary.mock.calls[0][1]).not.toHaveProperty(
-        "configSnippet",
-      );
+    expect(response.statusCode).toBe(200);
+    expect(updateLibrary).toHaveBeenCalledWith("library-1", {
+      notes: "nota nova",
     });
-
-    it("resposta sem configSnippet no registro sai como null", async () => {
-      const { response } = patch({ notes: "nota nova" });
-
-      expect((await response).json().configSnippet).toBeNull();
-    });
-
-    it.each([
-      ["vazio", ""],
-      ["só espaços", "   "],
-      ["acima de 10.000 caracteres", "a".repeat(10_001)],
-    ])("400 com configSnippet %s, sem gravar", async (_case, configSnippet) => {
-      const { updateLibrary, response } = patch({ configSnippet });
-
-      expect((await response).statusCode).toBe(400);
-      expect(updateLibrary).not.toHaveBeenCalled();
-    });
+    expect(response.json()).not.toHaveProperty("configSnippet");
   });
 
   it("retorna 401 quando não há token de acesso", async () => {

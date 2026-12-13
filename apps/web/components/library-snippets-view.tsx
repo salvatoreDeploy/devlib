@@ -11,27 +11,18 @@ import {
 
 type LibrarySnippetsViewProps = {
   libraryId: string;
-  // configSnippet antigo: só aparece enquanto a biblioteca não tem arquivos
-  // (até a migration que copia a coluna pra library_snippets e a remove)
-  legacySnippet: string | null;
 };
 
 // Seção "Configuração" do detalhe: um arquivo por aba (título em mono),
 // CodeBlock com copiar do arquivo aberto
-export function LibrarySnippetsView({
-  libraryId,
-  legacySnippet,
-}: LibrarySnippetsViewProps) {
+export function LibrarySnippetsView({ libraryId }: LibrarySnippetsViewProps) {
   const snippetsQuery = useQuery({
     queryKey: librarySnippetsQueryKey(libraryId),
     queryFn: () => getLibrarySnippets(libraryId),
     retry: false,
   });
 
-  const files =
-    snippetsQuery.data && snippetsQuery.data.length === 0 && legacySnippet
-      ? [{ id: "legacy", title: "Configuração", content: legacySnippet }]
-      : (snippetsQuery.data ?? []);
+  const files = snippetsQuery.data ?? [];
 
   return (
     <div className="flex flex-col gap-[7px]">
