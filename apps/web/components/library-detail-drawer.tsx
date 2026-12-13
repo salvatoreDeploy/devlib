@@ -7,6 +7,7 @@ import { Controller, useForm } from "react-hook-form";
 import { X } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/code-block";
 import { EditLibraryForm } from "@/components/edit-library-form";
 import { LibraryPackageSection } from "@/components/library-package-section";
 import { Input } from "@/components/ui/input";
@@ -209,6 +210,35 @@ function LibraryDetailContent({
       </SheetHeader>
 
       <LibraryPackageSection library={library} />
+
+      {/* só com vínculo: sem pacote não há o que instalar */}
+      {library.package && (
+        <div className="flex flex-col gap-[7px]">
+          <h3 className="text-[12.5px] font-medium text-secondary-foreground">
+            Instalação
+          </h3>
+          <CodeBlock
+            code={`npm i ${library.package.name}`}
+            copyLabel="Copiar comando de instalação"
+          />
+        </div>
+      )}
+
+      <div className="flex flex-col gap-[7px]">
+        <h3 className="text-[12.5px] font-medium text-secondary-foreground">
+          Configuração básica
+        </h3>
+        {library.configSnippet ? (
+          <CodeBlock
+            code={library.configSnippet}
+            copyLabel="Copiar configuração básica"
+          />
+        ) : (
+          <p className="text-[13px] text-muted-foreground">
+            Sem configuração básica.
+          </p>
+        )}
+      </div>
 
       <div className="flex flex-col gap-2">
         <h3 className="text-[12.5px] font-medium text-secondary-foreground">

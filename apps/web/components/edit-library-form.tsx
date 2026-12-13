@@ -36,10 +36,20 @@ import {
 // A categoria/versão de uma lib DENTRO de um projeto é o drawer "Editar no
 // projeto", não este.
 
+// mesmo limite da API (CONFIG_SNIPPET_MAX_LENGTH em libraries-create.route.ts)
+const CONFIG_SNIPPET_MAX_LENGTH = 10_000;
+
 const editLibraryFormSchema = z.object({
   name: z.string().trim().min(1, "Nome é obrigatório"),
   categoryId: z.string().optional(),
   notes: z.string().optional(),
+  // sem trim: é código, indentação e quebras de linha importam
+  configSnippet: z
+    .string()
+    .max(
+      CONFIG_SNIPPET_MAX_LENGTH,
+      "A configuração básica deve ter no máximo 10.000 caracteres",
+    ),
 });
 
 type EditLibraryFormValues = z.infer<typeof editLibraryFormSchema>;
@@ -91,23 +101,40 @@ export function EditLibraryForm({
       name: library.name,
       categoryId: library.categoryId ?? "",
       notes: library.notes ?? "",
+      configSnippet: library.configSnippet ?? "",
     },
   });
 
   const mutation = useMutation({
     // a API ainda não aceita null: categoria/notas vazias não são enviadas
     // (o valor antigo fica) — ver aviso no formulário
-    mutationFn: (data: EditLibraryFormValues) =>
-      updateLibrary(library.id, {
+    mutationFn: (data: EditLibraryFormValues) => {
+      // o snippet, ao contrário de categoria/notas, pode ser limpo: campo
+      // vazio (ou só espaços) vira null; só vai no PATCH se mudou
+      const configSnippet = data.configSnippet.trim()
+        ? data.configSnippet
+        : null;
+      const configSnippetChanged =
+        configSnippet !== (library.configSnippet ?? null);
+
+      return updateLibrary(library.id, {
         name: data.name,
         ...(data.categoryId ? { categoryId: data.categoryId } : {}),
         ...(data.notes?.trim() ? { notes: data.notes } : {}),
-      }),
+        ...(configSnippetChanged ? { configSnippet } : {}),
+      });
+    },
     onSuccess: (updated) => {
       // o PATCH não devolve o bloco package: mescla pra não sumir com o
       // vínculo do detalhe até o refetch
       queryClient.setQueryData<LibraryDetail>(["library", library.id], (old) =>
-        old ? { ...old, ...updated } : { ...updated, package: null },
+        old
+          ? { ...old, ...updated }
+          : {
+              ...updated,
+              configSnippet: updated.configSnippet ?? null,
+              package: null,
+            },
       );
       queryClient.invalidateQueries({ queryKey: ["library", library.id] });
       queryClient.invalidateQueries({ queryKey: ["libraries-catalog"] });
@@ -207,6 +234,33 @@ export function EditLibraryForm({
         <p className="text-xs text-text-faint">
           Ainda não dá pra remover a categoria nem apagar as notas — só trocar.
         </p>
+      </div>
+
+      <div className="flex flex-col gap-[7px]">
+        <Label
+          htmlFor="edit-library-config-snippet"
+          className="text-[12.5px] font-medium text-secondary-foreground"
+        >
+          Configuração básica
+        </Label>
+        <Textarea
+          id="edit-library-config-snippet"
+          placeholder="snippet de configuração (código)"
+          spellCheck={false}
+          aria-invalid={errors.configSnippet ? true : undefined}
+          className="h-[178px] resize-y rounded-lg border-input bg-surface-input px-3 py-2 font-mono text-[12.5px] leading-[1.6] whitespace-pre text-foreground"
+          {...register("configSnippet")}
+        />
+        {errors.configSnippet ? (
+          <p className="text-xs text-destructive">
+            {errors.configSnippet.message}
+          </p>
+        ) : (
+          <p className="text-xs text-text-faint">
+            Código guardado como está — indentação e quebras de linha são
+            mantidas. Apague tudo pra remover.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-[7px]">
