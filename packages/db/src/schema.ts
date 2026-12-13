@@ -7,6 +7,7 @@ import {
   uniqueIndex,
   primaryKey,
   check,
+  integer,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -178,4 +179,26 @@ export const libraryTags = pgTable(
       .references(() => tags.id, { onDelete: "cascade" }),
   },
   (table) => [primaryKey({ columns: [table.libraryId, table.tagId] })],
+);
+
+// snippets de configuração da biblioteca, um por arquivo (Sprint 6) —
+// substituem `libraries.config_snippet`. A lista é sempre regravada inteira
+// (PUT /libraries/:id/snippets); `position` é a ordem das abas no detalhe.
+// O título único por biblioteca é regra de validação da API, não do banco.
+export const librarySnippets = pgTable(
+  "library_snippets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    libraryId: uuid("library_id")
+      .notNull()
+      .references(() => libraries.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    // guardado como veio — é código, indentação e quebras de linha importam
+    content: text("content").notNull(),
+    position: integer("position").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [unique().on(table.libraryId, table.position)],
 );
