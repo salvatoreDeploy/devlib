@@ -10,6 +10,7 @@ import {
   libraries,
   projectLibraries,
   libraryTags,
+  librarySnippets,
 } from "./schema";
 
 describe("users", () => {
@@ -362,5 +363,59 @@ describe("libraryTags", () => {
 
     expect(columns.libraryId.notNull).toBe(true);
     expect(columns.tagId.notNull).toBe(true);
+  });
+});
+
+describe("librarySnippets (Sprint 6)", () => {
+  it("chama library_snippets e tem id, library_id, title, content, position e created_at", () => {
+    const columns = getTableColumns(librarySnippets);
+
+    expect(getTableConfig(librarySnippets).name).toBe("library_snippets");
+    expect(columns.id.name).toBe("id");
+    expect(columns.libraryId.name).toBe("library_id");
+    expect(columns.title.name).toBe("title");
+    expect(columns.content.name).toBe("content");
+    expect(columns.position.name).toBe("position");
+    expect(columns.createdAt.name).toBe("created_at");
+  });
+
+  it("title e content são texto; position é inteiro; todos obrigatórios", () => {
+    const columns = getTableColumns(librarySnippets);
+
+    expect(columns.title.getSQLType()).toBe("text");
+    expect(columns.content.getSQLType()).toBe("text");
+    expect(columns.position.getSQLType()).toBe("integer");
+    for (const key of ["libraryId", "title", "content", "position"] as const) {
+      expect(columns[key].notNull, key).toBe(true);
+    }
+  });
+
+  it("libraryId referencia libraries com onDelete cascade", () => {
+    const { foreignKeys } = getTableConfig(librarySnippets);
+
+    const libraryFk = foreignKeys.find((fk) =>
+      fk
+        .reference()
+        .columns.map((column) => column.name)
+        .includes("library_id"),
+    );
+    expect(libraryFk).toBeDefined();
+    expect(getTableConfig(libraryFk!.reference().foreignTable).name).toBe(
+      "libraries",
+    );
+    expect(libraryFk?.onDelete).toBe("cascade");
+  });
+
+  it("posição é única dentro da biblioteca (constraint library_id+position)", () => {
+    const { uniqueConstraints } = getTableConfig(librarySnippets);
+
+    const composite = uniqueConstraints.find(
+      (constraint) =>
+        constraint.columns
+          .map((column) => column.name)
+          .sort()
+          .join(",") === "library_id,position",
+    );
+    expect(composite).toBeDefined();
   });
 });
