@@ -251,6 +251,15 @@ describe("LibraryDetailDrawer", () => {
     });
   });
 
+  it("o conteúdo do drawer rola na vertical (snippet grande não corta o resto)", async () => {
+    vi.mocked(getLibrary).mockResolvedValue(library);
+    vi.mocked(getLibraryProjects).mockResolvedValue([]);
+    renderDrawer();
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.className).toMatch(/overflow-y-auto/);
+  });
+
   it("mostra 'Sem categoria' quando a biblioteca não tem categoryId", async () => {
     vi.mocked(getLibrary).mockResolvedValue({ ...library, categoryId: null });
     vi.mocked(getLibraryProjects).mockResolvedValue([]);

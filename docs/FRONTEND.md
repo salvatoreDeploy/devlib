@@ -244,7 +244,7 @@ Pills neutras (`chip`, borda `border-strong`, raio 999px, 12px, com "×" pra rem
 
 - Fundo `surface-input` (`#0E0E11`), borda `border` (`#1E1E22`), raio 8px
 - Mono (`Geist Mono`), 12.5px
-- Usado no `.pen` pra comando de instalação e snippet de configuração — implementado na Sprint 6 como `components/code-block.tsx` (`CodeBlock`): `<pre>` mono 12.5px, `line-height` 1.6, `text-muted`, padding `11px 13px`, guardado como veio (indentação e quebras de linha preservadas; linha longa rola na horizontal, não quebra)
+- Usado no `.pen` pra comando de instalação e snippet de configuração — implementado na Sprint 6 como `components/code-block.tsx` (`CodeBlock`): `<pre>` mono 12.5px, `line-height` 1.6, `text-muted`, padding `11px 13px`, guardado como veio (indentação e quebras de linha preservadas; linha longa rola na horizontal, não quebra). Altura máxima **280px** (~15 linhas) com rolagem interna — o botão de copiar fica fora da área que rola. O drawer "Detalhe da biblioteca" rola na vertical (`SheetContent` com `overflow-y-auto`), pra um snippet grande não esconder as seções de baixo
 - Botão de copiar opcional (prop `copyLabel`, que vira o `aria-label`): ícone `Copy` 13px `text-fainter` numa área 24×24 sem borda, raio 6, no canto superior direito do bloco (hover `chip`/`text`). Copiado: troca por `Check` em `accent` e o rótulo vira "Copiado" por ~2s; falha da área de transferência: "Não foi possível copiar." 12px `danger` abaixo do bloco
 
 ### Notas e texto livre

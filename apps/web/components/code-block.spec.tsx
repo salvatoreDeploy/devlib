@@ -20,6 +20,22 @@ describe("CodeBlock", () => {
     expect(pre?.textContent).toBe(SNIPPET);
   });
 
+  it("código longo rola dentro do bloco (altura limitada), com o copiar fora da área que rola", () => {
+    const longCode = Array.from({ length: 80 }, (_, i) => `linha ${i}`).join(
+      "\n",
+    );
+    const { container } = render(
+      <CodeBlock code={longCode} copyLabel="Copiar comando" />,
+    );
+
+    const pre = container.querySelector("pre");
+    expect(pre?.className).toMatch(/max-h-\[280px\]/);
+    expect(pre?.className).toMatch(/overflow-auto/);
+    expect(
+      pre?.contains(screen.getByRole("button", { name: "Copiar comando" })),
+    ).toBe(false);
+  });
+
   it("sem copyLabel não mostra o botão de copiar", () => {
     render(<CodeBlock code="npm i zod" />);
 

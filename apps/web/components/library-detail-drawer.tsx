@@ -95,7 +95,9 @@ export function LibraryDetailDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent>
+      {/* rola: snippet de configuração grande + "Usada em" passam da altura
+          da tela */}
+      <SheetContent className="overflow-y-auto">
         {libraryQuery.isLoading && (
           <p className="text-[13px] text-muted-foreground">carregando...</p>
         )}

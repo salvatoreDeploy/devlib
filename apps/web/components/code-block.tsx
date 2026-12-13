@@ -12,8 +12,9 @@ type CodeBlockProps = {
 };
 
 // Bloco de código/comando do docs/FRONTEND.md ("Blocos de código"): mono
-// 12.5px, guardado como veio — indentação e quebras de linha preservadas,
-// linha longa rola na horizontal em vez de quebrar.
+// 12.5px, guardado como veio — indentação e quebras de linha preservadas;
+// linha longa rola na horizontal e código longo rola na vertical (~15
+// linhas visíveis), com o copiar fixo fora da área que rola.
 export function CodeBlock({ code, copyLabel }: CodeBlockProps) {
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">(
     "idle",
@@ -48,7 +49,7 @@ export function CodeBlock({ code, copyLabel }: CodeBlockProps) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-start gap-1 rounded-[8px] border border-border bg-surface-input">
-        <pre className="min-w-0 flex-1 overflow-x-auto px-[13px] py-[11px] font-mono text-[12.5px] leading-[1.6] whitespace-pre text-muted-foreground">
+        <pre className="max-h-[280px] min-w-0 flex-1 overflow-auto px-[13px] py-[11px] font-mono text-[12.5px] leading-[1.6] whitespace-pre text-muted-foreground">
           {code}
         </pre>
         {copyLabel && (
