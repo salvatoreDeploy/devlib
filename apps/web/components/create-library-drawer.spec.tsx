@@ -21,6 +21,10 @@ import {
   AssociateLibraryToProjectError,
   getProjectLibraries,
 } from "../lib/api/projects";
+import {
+  replaceLibrarySnippets,
+  ReplaceLibrarySnippetsError,
+} from "../lib/api/snippets";
 
 vi.mock("../lib/api/libraries", async () => {
   const actual = await vi.importActual<typeof import("../lib/api/libraries")>(
@@ -58,6 +62,32 @@ vi.mock("../lib/api/projects", async () => {
     getProjectLibraries: vi.fn(),
   };
 });
+
+vi.mock("../lib/api/snippets", async () => {
+  const actual = await vi.importActual<typeof import("../lib/api/snippets")>(
+    "../lib/api/snippets",
+  );
+  return { ...actual, replaceLibrarySnippets: vi.fn() };
+});
+
+// abre "+ Configuração" e preenche o primeiro arquivo
+async function addConfigFile(
+  user: ReturnType<typeof userEvent.setup>,
+  title: string,
+  content: string,
+) {
+  await user.click(screen.getByRole("button", { name: "+ Configuração" }));
+  if (title) await user.type(screen.getByLabelText("Nome do arquivo 1"), title);
+  await user.click(screen.getByLabelText("Conteúdo do arquivo 1"));
+  if (content) await user.paste(content);
+}
+
+const savedSnippet = {
+  id: "snippet-1",
+  title: "drizzle.config.ts",
+  content: "  dialect: 'postgresql',\n",
+  position: 0,
+};
 
 const category = {
   id: "category-1",
@@ -136,6 +166,7 @@ describe("CreateLibraryDrawer", () => {
     vi.mocked(linkLibraryPackage).mockReset();
     vi.mocked(searchNpmPackages).mockReset();
     vi.mocked(searchNpmPackages).mockResolvedValue([drizzleOrm, drizzleSeed]);
+    vi.mocked(replaceLibrarySnippets).mockReset();
   });
 
   it("renderiza título e campos de nome, categoria e notas quando aberto", async () => {
@@ -470,6 +501,152 @@ describe("CreateLibraryDrawer", () => {
         await screen.findByText(/já existe uma biblioteca com esse nome/i),
       ).not.toBeNull();
       expect(linkLibraryPackage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("arquivos de configuração", () => {
+    const created = {
+      id: "library-1",
+      name: "drizzle-orm",
+      categoryId: null,
+      notes: null,
+      createdAt: "2026-09-03T00:00:00.000Z",
+      updatedAt: "2026-09-03T00:00:00.000Z",
+    };
+
+    it("começa recolhido: só '+ Configuração', sem campos de arquivo", () => {
+      renderDrawer();
+
+      expect(
+        screen.getByRole("button", { name: "+ Configuração" }),
+      ).not.toBeNull();
+      expect(screen.queryByLabelText("Nome do arquivo 1")).toBeNull();
+    });
+
+    it("Salvar cria a biblioteca e depois grava os arquivos pelo PUT (título com trim, conteúdo como digitado)", async () => {
+      vi.mocked(createLibrary).mockResolvedValue(created);
+      vi.mocked(replaceLibrarySnippets).mockResolvedValue([savedSnippet]);
+      const user = userEvent.setup();
+      const { onCreated } = renderDrawer();
+
+      fireEvent.change(screen.getByLabelText(/nome da biblioteca/i), {
+        target: { value: "drizzle-orm" },
+      });
+      await addConfigFile(
+        user,
+        " drizzle.config.ts ",
+        "  dialect: 'postgresql',\n",
+      );
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
+      expect(vi.mocked(createLibrary).mock.calls[0]).toEqual([
+        { name: "drizzle-orm" },
+      ]);
+      expect(replaceLibrarySnippets).toHaveBeenCalledWith("library-1", [
+        { title: "drizzle.config.ts", content: "  dialect: 'postgresql',\n" },
+      ]);
+      expect(vi.mocked(createLibrary).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(replaceLibrarySnippets).mock.invocationCallOrder[0],
+      );
+    });
+
+    it("sem arquivos, não chama o PUT", async () => {
+      vi.mocked(createLibrary).mockResolvedValue(created);
+      const { onCreated } = renderDrawer();
+
+      fireEvent.change(screen.getByLabelText(/nome da biblioteca/i), {
+        target: { value: "drizzle-orm" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalled());
+      expect(replaceLibrarySnippets).not.toHaveBeenCalled();
+    });
+
+    it("arquivo inválido bloqueia a criação", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+
+      fireEvent.change(screen.getByLabelText(/nome da biblioteca/i), {
+        target: { value: "drizzle-orm" },
+      });
+      await addConfigFile(user, "", "x");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      expect(await screen.findByText("Dê um nome ao arquivo")).not.toBeNull();
+      expect(createLibrary).not.toHaveBeenCalled();
+    });
+
+    it("se o PUT falha, avisa que a biblioteca foi criada e mantém o drawer aberto", async () => {
+      vi.mocked(createLibrary).mockResolvedValue(created);
+      vi.mocked(replaceLibrarySnippets).mockRejectedValue(
+        new ReplaceLibrarySnippetsError(
+          "Títulos de arquivo não podem se repetir",
+        ),
+      );
+      const user = userEvent.setup();
+      const { onCreated, invalidateSpy } = renderDrawer();
+
+      fireEvent.change(screen.getByLabelText(/nome da biblioteca/i), {
+        target: { value: "drizzle-orm" },
+      });
+      await addConfigFile(user, ".env", "DB_URL=");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Biblioteca criada, mas os arquivos de configuração não foram salvos: Títulos de arquivo não podem se repetir. Adicione pelo detalhe da biblioteca.",
+      );
+      expect(onCreated).not.toHaveBeenCalled();
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ["libraries-catalog"],
+      });
+    });
+
+    it("vínculo npm e arquivos são independentes: o vínculo falhando, o PUT é tentado e os dois avisos aparecem", async () => {
+      vi.mocked(createLibrary).mockResolvedValue(created);
+      vi.mocked(linkLibraryPackage).mockRejectedValue(
+        new LinkLibraryPackageError("Não foi possível consultar o npm agora."),
+      );
+      vi.mocked(replaceLibrarySnippets).mockRejectedValue(
+        new ReplaceLibrarySnippetsError("erro nos arquivos"),
+      );
+      const user = userEvent.setup();
+      renderDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+      await addConfigFile(user, ".env", "DB_URL=");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toMatch(
+        /biblioteca criada, mas não foi possível vinculá-la ao npm/i,
+      );
+      expect(alert.textContent).toContain(
+        "os arquivos de configuração não foram salvos: erro nos arquivos",
+      );
+      expect(replaceLibrarySnippets).toHaveBeenCalled();
+    });
+
+    it("vínculo npm ok e PUT falhando: só o aviso dos arquivos", async () => {
+      vi.mocked(createLibrary).mockResolvedValue(created);
+      vi.mocked(linkLibraryPackage).mockResolvedValue(
+        linkedDetail("library-1", "drizzle-orm"),
+      );
+      vi.mocked(replaceLibrarySnippets).mockRejectedValue(
+        new ReplaceLibrarySnippetsError("erro nos arquivos"),
+      );
+      const user = userEvent.setup();
+      renderDrawer();
+
+      await pickNpmPackage(/drizzle-orm/);
+      await addConfigFile(user, ".env", "DB_URL=");
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).not.toMatch(/vinculá-la ao npm/i);
+      expect(alert.textContent).toContain("erro nos arquivos");
+      expect(linkLibraryPackage).toHaveBeenCalled();
     });
   });
 
@@ -1137,6 +1314,73 @@ describe("CreateLibraryDrawer", () => {
       expect(invalidateSpy).toHaveBeenCalledWith({
         queryKey: ["project-libraries", "project-1"],
       });
+    });
+
+    it("Criar e associar com arquivos: cria, associa e depois grava os arquivos", async () => {
+      vi.mocked(createLibrary).mockResolvedValue({
+        id: "library-new",
+        name: "pg-boss",
+        categoryId: null,
+        notes: null,
+        createdAt: "2026-09-03T00:00:00.000Z",
+        updatedAt: "2026-09-03T00:00:00.000Z",
+      });
+      vi.mocked(associateLibraryToProject).mockResolvedValue({
+        ...association,
+        libraryId: "library-new",
+      });
+      vi.mocked(replaceLibrarySnippets).mockResolvedValue([savedSnippet]);
+      const user = userEvent.setup();
+      const { onCreated } = renderProjectDrawer();
+
+      fireEvent.change(screen.getByLabelText(/nome da biblioteca/i), {
+        target: { value: "pg-boss" },
+      });
+      await addConfigFile(user, "boss.ts", "new PgBoss(url);");
+      await user.click(
+        screen.getByRole("button", { name: /criar e associar/i }),
+      );
+
+      await waitFor(() => expect(onCreated).toHaveBeenCalled());
+      expect(replaceLibrarySnippets).toHaveBeenCalledWith("library-new", [
+        { title: "boss.ts", content: "new PgBoss(url);" },
+      ]);
+      expect(
+        vi.mocked(associateLibraryToProject).mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        vi.mocked(replaceLibrarySnippets).mock.invocationCallOrder[0],
+      );
+    });
+
+    it("se a associação falha, não grava os arquivos", async () => {
+      vi.mocked(createLibrary).mockResolvedValue({
+        id: "library-new",
+        name: "pg-boss",
+        categoryId: null,
+        notes: null,
+        createdAt: "2026-09-03T00:00:00.000Z",
+        updatedAt: "2026-09-03T00:00:00.000Z",
+      });
+      vi.mocked(associateLibraryToProject).mockRejectedValue(
+        new AssociateLibraryToProjectError("erro qualquer"),
+      );
+      const user = userEvent.setup();
+      renderProjectDrawer();
+
+      fireEvent.change(screen.getByLabelText(/nome da biblioteca/i), {
+        target: { value: "pg-boss" },
+      });
+      await addConfigFile(user, "boss.ts", "new PgBoss(url);");
+      await user.click(
+        screen.getByRole("button", { name: /criar e associar/i }),
+      );
+
+      expect(
+        await screen.findByText(
+          /biblioteca criada no catálogo, mas não foi possível associá-la ao projeto/i,
+        ),
+      ).not.toBeNull();
+      expect(replaceLibrarySnippets).not.toHaveBeenCalled();
     });
   });
 });
