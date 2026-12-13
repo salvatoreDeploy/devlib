@@ -12,6 +12,7 @@ import {
 } from "../lib/api/libraries";
 import { getCategories } from "../lib/api/categories";
 import { listLibraryTags } from "../lib/api/tags";
+import { getLibrarySnippets } from "../lib/api/snippets";
 import {
   associateLibraryToProject,
   AssociateLibraryToProjectError,
@@ -43,6 +44,13 @@ vi.mock("../lib/api/tags", async () => {
   const actual =
     await vi.importActual<typeof import("../lib/api/tags")>("../lib/api/tags");
   return { ...actual, listLibraryTags: vi.fn() };
+});
+
+vi.mock("../lib/api/snippets", async () => {
+  const actual = await vi.importActual<typeof import("../lib/api/snippets")>(
+    "../lib/api/snippets",
+  );
+  return { ...actual, getLibrarySnippets: vi.fn() };
 });
 
 vi.mock("../lib/api/projects", async () => {
@@ -104,6 +112,8 @@ describe("LibraryDetailDrawer", () => {
     vi.mocked(associateLibraryToProject).mockReset();
     vi.mocked(removeLibraryFromProject).mockReset();
     vi.mocked(updateLibrary).mockReset();
+    vi.mocked(getLibrarySnippets).mockReset();
+    vi.mocked(getLibrarySnippets).mockResolvedValue([]);
   });
 
   it("não renderiza o conteúdo quando libraryId é null", () => {
@@ -219,35 +229,36 @@ describe("LibraryDetailDrawer", () => {
       ).toBeNull();
     });
 
-    it("mostra 'Configuração básica' com o snippet como foi salvo, com botão de copiar", async () => {
+    it("mostra 'Configuração' com os arquivos em abas, com botão de copiar", async () => {
       const user = userEvent.setup();
-      vi.mocked(getLibrary).mockResolvedValue({
-        ...library,
-        configSnippet: snippet,
-      });
+      vi.mocked(getLibrary).mockResolvedValue(library);
+      vi.mocked(getLibrarySnippets).mockResolvedValue([
+        { id: "s-1", title: "src/db/index.ts", content: snippet, position: 0 },
+      ]);
       vi.mocked(getLibraryProjects).mockResolvedValue([]);
       const { baseElement } = renderDrawer();
 
-      expect(await screen.findByText("Configuração básica")).not.toBeNull();
+      expect(
+        await screen.findByRole("tab", { name: "src/db/index.ts" }),
+      ).not.toBeNull();
+      expect(screen.getByText("Configuração")).not.toBeNull();
+      expect(screen.queryByText("Configuração básica")).toBeNull();
       const blocks = Array.from(baseElement.querySelectorAll("pre"));
       expect(blocks.map((pre) => pre.textContent)).toContain(snippet);
 
       await user.click(
-        screen.getByRole("button", { name: "Copiar configuração básica" }),
+        screen.getByRole("button", { name: "Copiar src/db/index.ts" }),
       );
       expect(await navigator.clipboard.readText()).toBe(snippet);
     });
 
-    it("sem snippet, mostra 'Sem configuração básica.'", async () => {
+    it("sem arquivos, mostra 'Nenhuma configuração.'", async () => {
       vi.mocked(getLibrary).mockResolvedValue(library);
       vi.mocked(getLibraryProjects).mockResolvedValue([]);
       renderDrawer();
 
-      expect(await screen.findByText("Configuração básica")).not.toBeNull();
-      expect(screen.getByText("Sem configuração básica.")).not.toBeNull();
-      expect(
-        screen.queryByRole("button", { name: "Copiar configuração básica" }),
-      ).toBeNull();
+      expect(await screen.findByText("Nenhuma configuração.")).not.toBeNull();
+      expect(screen.queryByRole("tab")).toBeNull();
     });
   });
 

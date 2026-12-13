@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/code-block";
 import { EditLibraryForm } from "@/components/edit-library-form";
 import { LibraryPackageSection } from "@/components/library-package-section";
+import { LibrarySnippetsView } from "@/components/library-snippets-view";
 import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
@@ -95,8 +96,8 @@ export function LibraryDetailDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      {/* rola: snippet de configuração grande + "Usada em" passam da altura
-          da tela */}
+      {/* rola: arquivos de configuração grandes + "Usada em" passam da
+          altura da tela */}
       <SheetContent className="overflow-y-auto">
         {libraryQuery.isLoading && (
           <p className="text-[13px] text-muted-foreground">carregando...</p>
@@ -226,21 +227,10 @@ function LibraryDetailContent({
         </div>
       )}
 
-      <div className="flex flex-col gap-[7px]">
-        <h3 className="text-[12.5px] font-medium text-secondary-foreground">
-          Configuração básica
-        </h3>
-        {library.configSnippet ? (
-          <CodeBlock
-            code={library.configSnippet}
-            copyLabel="Copiar configuração básica"
-          />
-        ) : (
-          <p className="text-[13px] text-muted-foreground">
-            Sem configuração básica.
-          </p>
-        )}
-      </div>
+      <LibrarySnippetsView
+        libraryId={library.id}
+        legacySnippet={library.configSnippet}
+      />
 
       <div className="flex flex-col gap-2">
         <h3 className="text-[12.5px] font-medium text-secondary-foreground">
