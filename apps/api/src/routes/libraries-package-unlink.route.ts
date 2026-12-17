@@ -11,7 +11,6 @@ import {
   type PackageProvider,
   unlinkLibraryPackage,
 } from "../services/library-package.service";
-import { createLibrariesRepository } from "../repositories/libraries.repository";
 import {
   InvalidNpmPackageNameError,
   NpmPackageNotFoundError,
@@ -20,6 +19,7 @@ import {
 import { createAuthenticateMiddleware } from "../middleware/authenticate";
 import type { AuthConfig } from "../config/env";
 import { libraryWithPackageResponseSchema } from "./libraries-get.route";
+import { createLibraryPackageRepository } from "./libraries-package-link.route";
 
 const libraryParamsSchema = z.object({
   id: z.string().min(1).describe("Identificador (UUID) da biblioteca."),
@@ -64,7 +64,7 @@ export const librariesPackageUnlinkRoute: FastifyPluginAsyncZod<
   let libraryPackageRepository = opts.libraryPackageRepository;
 
   function getRepository(): LibraryPackageRepository {
-    libraryPackageRepository ??= createLibrariesRepository(
+    libraryPackageRepository ??= createLibraryPackageRepository(
       createDb(getDatabaseUrl()),
     );
     return libraryPackageRepository;

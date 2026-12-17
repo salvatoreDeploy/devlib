@@ -111,6 +111,7 @@ import {
   type LibrariesSnippetsRouteOptions,
 } from "./routes/libraries-snippets-list.route";
 import { librariesSnippetsReplaceRoute } from "./routes/libraries-snippets-replace.route";
+import { librariesCompanionPackagesReplaceRoute } from "./routes/libraries-companion-packages-replace.route";
 import {
   projectsLibrariesListRoute,
   type ProjectsLibrariesListRouteOptions,
@@ -339,6 +340,7 @@ export function buildServer(deps: BuildServerDeps = {}) {
   app.register(librariesTagsListRoute, deps);
   app.register(librariesSnippetsListRoute, deps);
   app.register(librariesSnippetsReplaceRoute, deps);
+  app.register(librariesCompanionPackagesReplaceRoute, deps);
   app.register(projectsLibrariesListRoute, deps);
   app.register(projectsLibrariesAssociateRoute, deps);
   app.register(projectsLibrariesUpdateRoute, deps);

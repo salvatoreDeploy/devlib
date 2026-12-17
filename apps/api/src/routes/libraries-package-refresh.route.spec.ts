@@ -77,6 +77,19 @@ function fakeRepository(
     updateLibraryPackage: vi
       .fn()
       .mockImplementation(async (_id, data) => ({ ...library, ...data })),
+    unlinkLibraryPackage: vi
+      .fn()
+      .mockImplementation(async () => ({ ...library, ...unlinked })),
+    listLibraryCompanionPackages: vi.fn().mockResolvedValue([
+      {
+        id: "companion-1",
+        libraryId: "library-1",
+        packageName: "postcss",
+        dev: false,
+        position: 0,
+        createdAt: date,
+      },
+    ]),
     ...overrides,
   };
 }
@@ -105,6 +118,19 @@ function send(
 }
 
 describe("POST /libraries/:id/package/refresh", () => {
+  it("a resposta traz os pacotes complementares (mesmo schema do detalhe)", async () => {
+    const response = await send("POST", "/libraries/library-1/package/refresh", {
+      repository: fakeRepository({
+        findLibraryById: vi.fn().mockResolvedValue(linked),
+      }),
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().companionPackages).toEqual([
+      { packageName: "postcss", dev: false },
+    ]);
+  });
+
   it("rebusca o pacote vinculado e responde 200 com os metadados novos", async () => {
     const getPackage = vi
       .fn()

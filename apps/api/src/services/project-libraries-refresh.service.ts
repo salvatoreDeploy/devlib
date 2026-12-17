@@ -11,8 +11,8 @@ import {
 import {
   LibraryNotFoundError,
   LibraryPackageNotLinkedError,
-  refreshLibraryPackage,
-  type LibraryPackageRepository,
+  refreshLibraryPackageRecord,
+  type LibraryPackageRecordRepository,
   type PackageProvider,
 } from "./library-package.service";
 import { ProjectNotFoundError } from "./projects.service";
@@ -20,12 +20,12 @@ import { ProjectNotFoundError } from "./projects.service";
 export { ProjectNotFoundError };
 
 // Verificação em lote das libs vinculadas de um projeto: cada lib passa pelo
-// mesmo refreshLibraryPackage da verificação individual, com no máximo
+// mesmo núcleo (refreshLibraryPackageRecord) da verificação individual, com no máximo
 // REFRESH_CONCURRENCY consultas ao npm ao mesmo tempo.
 
 export const REFRESH_CONCURRENCY = 5;
 
-export type ProjectLibrariesRefreshRepository = LibraryPackageRepository &
+export type ProjectLibrariesRefreshRepository = LibraryPackageRecordRepository &
   Pick<LibrariesRepository, "findLinkedLibrariesByProjectId"> & {
     findProjectById(id: string): Promise<ProjectRecord | undefined>;
   };
@@ -116,7 +116,7 @@ export async function refreshProjectLibraries(
     }
 
     try {
-      const updated = await refreshLibraryPackage(
+      const updated = await refreshLibraryPackageRecord(
         repository,
         provider,
         library.id,

@@ -8,6 +8,7 @@ import {
   primaryKey,
   check,
   integer,
+  boolean,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -193,6 +194,30 @@ export const librarySnippets = pgTable(
     title: text("title").notNull(),
     // guardado como veio — é código, indentação e quebras de linha importam
     content: text("content").notNull(),
+    position: integer("position").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [unique().on(table.libraryId, table.position)],
+);
+
+// pacotes instalados junto com o pacote vinculado (Sprint 6) — ex: drizzle-orm
+// precisa de `pg` e de `drizzle-kit` (dev). Só fazem sentido com vínculo npm:
+// desvincular a biblioteca apaga a lista. Sempre regravada inteira
+// (PUT /libraries/:id/companion-packages); `position` é a ordem no comando
+// de instalação. Nome único por biblioteca e "não é o pacote vinculado" são
+// regras de validação da API, não do banco.
+export const libraryCompanionPackages = pgTable(
+  "library_companion_packages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    libraryId: uuid("library_id")
+      .notNull()
+      .references(() => libraries.id, { onDelete: "cascade" }),
+    packageName: text("package_name").notNull(),
+    // true → `npm i -D`
+    dev: boolean("dev").notNull().default(false),
     position: integer("position").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

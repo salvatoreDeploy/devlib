@@ -4,6 +4,7 @@ import type {
   LibraryRecord,
   LibrariesRepository as LibrariesDataRepository,
 } from "../repositories/libraries.repository";
+import type { LibraryCompanionPackageRecord } from "../repositories/library-companion-packages.repository";
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from "../repositories/pg-errors";
 import type { NpmPackageInfo } from "../providers/npm.provider";
 import { LibraryNotFoundError } from "./libraries.service";
@@ -14,10 +15,24 @@ export { LibraryNotFoundError };
 // metadados guardados (Sprint 6). O registry só é acessado pelo provider
 // injetado — o service nunca chama o npm direto.
 
-export type LibraryPackageRepository = Pick<
+// o que a verificação em lote do projeto usa (sem complementares)
+export type LibraryPackageRecordRepository = Pick<
   LibrariesDataRepository,
   "findLibraryById" | "findLibraryByPackage" | "updateLibraryPackage"
 >;
+
+export type LibraryPackageRepository = LibraryPackageRecordRepository &
+  Pick<LibrariesDataRepository, "unlinkLibraryPackage"> & {
+  listLibraryCompanionPackages(
+    libraryId: string,
+  ): Promise<LibraryCompanionPackageRecord[]>;
+};
+
+// as respostas de vincular/verificar/desvincular usam o mesmo schema do
+// detalhe (o web grava direto no cache dele), então trazem os complementares
+export type LibraryDetailWithCompanionPackages = LibraryDetailRecord & {
+  companionPackages: LibraryCompanionPackageRecord[];
+};
 
 export type PackageProvider = {
   getPackage(name: string): Promise<NpmPackageInfo>;
@@ -43,18 +58,6 @@ export class LibraryPackageNotLinkedError extends Error {
   }
 }
 
-const UNLINKED: LibraryPackageColumns = {
-  ecosystem: null,
-  packageName: null,
-  latestVersion: null,
-  deprecated: null,
-  packageDescription: null,
-  license: null,
-  homepageUrl: null,
-  repositoryUrl: null,
-  packageCheckedAt: null,
-};
-
 function packageColumns(
   ecosystem: string,
   info: NpmPackageInfo,
@@ -73,7 +76,7 @@ function packageColumns(
 }
 
 async function requireLibrary(
-  repository: LibraryPackageRepository,
+  repository: LibraryPackageRecordRepository,
   id: string,
 ): Promise<LibraryDetailRecord> {
   const library = await repository.findLibraryById(id);
@@ -83,8 +86,18 @@ async function requireLibrary(
   return library;
 }
 
-async function save(
+async function withCompanionPackages(
   repository: LibraryPackageRepository,
+  library: LibraryDetailRecord,
+): Promise<LibraryDetailWithCompanionPackages> {
+  const companionPackages = await repository.listLibraryCompanionPackages(
+    library.id,
+  );
+  return { ...library, companionPackages };
+}
+
+async function save(
+  repository: LibraryPackageRecordRepository,
   id: string,
   data: LibraryPackageColumns,
   touchUpdatedAt: boolean,
@@ -119,7 +132,7 @@ export async function linkLibraryPackage(
   repository: LibraryPackageRepository,
   provider: PackageProvider,
   { libraryId, ecosystem, packageName }: LinkLibraryPackageInput,
-): Promise<LibraryDetailRecord> {
+): Promise<LibraryDetailWithCompanionPackages> {
   await requireLibrary(repository, libraryId);
 
   // checa o conflito antes de ir à rede
@@ -132,11 +145,20 @@ export async function linkLibraryPackage(
   // pra rota mapear — nada é gravado
   const info = await provider.getPackage(packageName);
 
-  return save(repository, libraryId, packageColumns(ecosystem, info), true);
+  const library = await save(
+    repository,
+    libraryId,
+    packageColumns(ecosystem, info),
+    true,
+  );
+  return withCompanionPackages(repository, library);
 }
 
-export async function refreshLibraryPackage(
-  repository: LibraryPackageRepository,
+// núcleo da verificação: rebusca e grava os metadados. A verificação em lote
+// do projeto (project-libraries-refresh.service) usa este direto — não
+// precisa dos complementares e evitaria uma consulta a mais por biblioteca
+export async function refreshLibraryPackageRecord(
+  repository: LibraryPackageRecordRepository,
   provider: PackageProvider,
   libraryId: string,
 ): Promise<LibraryDetailRecord> {
@@ -156,13 +178,35 @@ export async function refreshLibraryPackage(
   );
 }
 
+// verificação individual (POST /libraries/:id/package/refresh)
+export async function refreshLibraryPackage(
+  repository: LibraryPackageRepository,
+  provider: PackageProvider,
+  libraryId: string,
+): Promise<LibraryDetailWithCompanionPackages> {
+  const refreshed = await refreshLibraryPackageRecord(
+    repository,
+    provider,
+    libraryId,
+  );
+  return withCompanionPackages(repository, refreshed);
+}
+
+// limpa o vínculo e apaga os complementares numa transação (no repositório)
+// — sem vínculo, a lista não tem uso e poderia repetir o próximo pacote
+// vinculado
 export async function unlinkLibraryPackage(
   repository: LibraryPackageRepository,
   libraryId: string,
-): Promise<LibraryDetailRecord> {
+): Promise<LibraryDetailWithCompanionPackages> {
   await requireLibrary(repository, libraryId);
 
-  return save(repository, libraryId, UNLINKED, true);
+  const library = await repository.unlinkLibraryPackage(libraryId);
+  // excluída entre a leitura e o update
+  if (!library) {
+    throw new LibraryNotFoundError();
+  }
+  return { ...library, companionPackages: [] };
 }
 
 export type LibraryPackageResponse = {
@@ -177,15 +221,26 @@ export type LibraryPackageResponse = {
   checkedAt: Date | null;
 };
 
-export type LibraryResponse = LibraryRecord & {
-  package: LibraryPackageResponse | null;
+export type LibraryCompanionPackageResponse = {
+  packageName: string;
+  dev: boolean;
 };
 
-// colunas soltas do banco → bloco `package` (null = sem vínculo)
+export type LibraryResponse = LibraryRecord & {
+  package: LibraryPackageResponse | null;
+  companionPackages: LibraryCompanionPackageResponse[];
+};
+
+// colunas soltas do banco → bloco `package` (null = sem vínculo) +
+// complementares só com o que o cliente usa
 export function toLibraryResponse(
-  record: LibraryRecord & Partial<LibraryPackageColumns>,
+  record: LibraryRecord &
+    Partial<LibraryPackageColumns> & {
+      companionPackages: LibraryCompanionPackageRecord[];
+    },
 ): LibraryResponse {
   const {
+    companionPackages,
     ecosystem,
     packageName,
     latestVersion,
@@ -214,5 +269,9 @@ export function toLibraryResponse(
             checkedAt: packageCheckedAt ?? null,
           }
         : null,
+    companionPackages: companionPackages.map(({ packageName, dev }) => ({
+      packageName,
+      dev,
+    })),
   };
 }

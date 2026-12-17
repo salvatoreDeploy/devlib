@@ -339,6 +339,76 @@ describe("createLibrariesRepository", () => {
     });
   });
 
+  describe("unlinkLibraryPackage", () => {
+    const unlinked = {
+      ecosystem: null,
+      packageName: null,
+      latestVersion: null,
+      deprecated: null,
+      packageDescription: null,
+      license: null,
+      homepageUrl: null,
+      repositoryUrl: null,
+      packageCheckedAt: null,
+    };
+
+    // transação: apaga os complementares e limpa as colunas do pacote no
+    // mesmo tx — o db de fora não deve ser usado pra escrever
+    function fakeDbForUnlinkTransaction(rows: unknown[]) {
+      const deleteWhere = vi.fn().mockResolvedValue(undefined);
+      const del = vi.fn().mockReturnValue({ where: deleteWhere });
+      const returning = vi.fn().mockResolvedValue(rows);
+      const updateWhere = vi.fn().mockReturnValue({ returning });
+      const set = vi.fn().mockReturnValue({ where: updateWhere });
+      const update = vi.fn().mockReturnValue({ set });
+      const tx = { delete: del, update };
+      const transaction = vi.fn(async (fn: (t: typeof tx) => unknown) =>
+        fn(tx),
+      );
+      const outerDelete = vi.fn();
+      const outerUpdate = vi.fn();
+
+      return {
+        db: {
+          transaction,
+          delete: outerDelete,
+          update: outerUpdate,
+        } as unknown as DbClient,
+        transaction,
+        deleteWhere,
+        set,
+        outerDelete,
+        outerUpdate,
+      };
+    }
+
+    it("numa transação apaga os pacotes complementares e limpa o vínculo, mexendo em updatedAt", async () => {
+      const { db, transaction, deleteWhere, set, outerDelete, outerUpdate } =
+        fakeDbForUnlinkTransaction([{ ...library, ...unlinked }]);
+
+      const repository = createLibrariesRepository(db);
+      const result = await repository.unlinkLibraryPackage("library-1");
+
+      expect(transaction).toHaveBeenCalledOnce();
+      expect(deleteWhere).toHaveBeenCalledOnce();
+      expect(set).toHaveBeenCalledWith({
+        ...unlinked,
+        updatedAt: expect.any(Date),
+      });
+      expect(outerDelete).not.toHaveBeenCalled();
+      expect(outerUpdate).not.toHaveBeenCalled();
+      expect(result).toEqual({ ...library, ...unlinked });
+    });
+
+    it("retorna undefined quando a biblioteca não existe", async () => {
+      const { db } = fakeDbForUnlinkTransaction([]);
+
+      const repository = createLibrariesRepository(db);
+
+      expect(await repository.unlinkLibraryPackage("x")).toBeUndefined();
+    });
+  });
+
   describe("updateLibrary", () => {
     it("atualiza os campos informados e retorna a biblioteca atualizada", async () => {
       const updated = { ...library, notes: "nota atualizada" };

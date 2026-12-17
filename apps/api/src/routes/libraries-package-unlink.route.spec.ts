@@ -73,6 +73,19 @@ function fakeRepository(
     updateLibraryPackage: vi
       .fn()
       .mockImplementation(async (_id, data) => ({ ...library, ...data })),
+    unlinkLibraryPackage: vi
+      .fn()
+      .mockImplementation(async () => ({ ...library, ...unlinked })),
+    listLibraryCompanionPackages: vi.fn().mockResolvedValue([
+      {
+        id: "companion-1",
+        libraryId: "library-1",
+        packageName: "postcss",
+        dev: false,
+        position: 0,
+        createdAt: date,
+      },
+    ]),
     ...overrides,
   };
 }
@@ -114,11 +127,9 @@ describe("DELETE /libraries/:id/package", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json().package).toBeNull();
-    expect(repository.updateLibraryPackage).toHaveBeenCalledWith(
-      "library-1",
-      unlinked,
-      { touchUpdatedAt: true },
-    );
+    // desvincular apaga os complementares junto (transação no repositório)
+    expect(response.json().companionPackages).toEqual([]);
+    expect(repository.unlinkLibraryPackage).toHaveBeenCalledWith("library-1");
     expect(getPackage).not.toHaveBeenCalled();
   });
 
