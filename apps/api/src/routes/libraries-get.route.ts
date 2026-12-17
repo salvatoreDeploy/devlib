@@ -2,12 +2,12 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { createDb, getDatabaseUrl } from "@devlib/db";
 import {
-  getLibrary,
+  getLibraryWithCompanionPackages,
   LibraryNotFoundError,
-  type LibrariesRepository,
-} from "../services/libraries.service";
+  type LibraryCompanionPackagesRepository,
+} from "../services/library-companion-packages.service";
 import { createLibrariesRepository } from "../repositories/libraries.repository";
-import { createCategoriesRepository } from "../repositories/categories.repository";
+import { createLibraryCompanionPackagesRepository } from "../repositories/library-companion-packages.repository";
 import { toLibraryResponse } from "../services/library-package.service";
 import { createAuthenticateMiddleware } from "../middleware/authenticate";
 import type { AuthConfig } from "../config/env";
@@ -46,6 +46,22 @@ const packageResponseSchema = z
     "Pacote vinculado no registry com os metadados guardados, ou null sem vínculo.",
   );
 
+const companionPackageResponseSchema = z.object({
+  packageName: z
+    .string()
+    .describe("Nome do pacote no npm (ex: `pg`, `@types/pg`)."),
+  dev: z
+    .boolean()
+    .describe("true → instalado como dependência de desenvolvimento (`npm i -D`)."),
+});
+
+// mesma lista no PUT /libraries/:id/companion-packages
+export const companionPackagesResponseSchema = z
+  .array(companionPackageResponseSchema)
+  .describe(
+    "Pacotes complementares instalados junto com o pacote vinculado, na ordem do comando de instalação. `[]` sem nenhum (sempre `[]` sem vínculo).",
+  );
+
 const libraryResponseSchema = z.object({
   id: z.string().describe("Identificador (UUID) da biblioteca."),
   name: z.string().describe("Nome da biblioteca."),
@@ -64,6 +80,7 @@ const libraryResponseSchema = z.object({
     .date()
     .describe("Data/hora da última atualização da biblioteca."),
   package: packageResponseSchema,
+  companionPackages: companionPackagesResponseSchema,
 });
 
 // mesma resposta nas rotas de vínculo (PUT/refresh/DELETE /libraries/:id/package)
@@ -74,25 +91,32 @@ const errorResponseSchema = z.object({
 });
 
 export type LibrariesGetRouteOptions = {
-  librariesRepository?: LibrariesRepository;
+  libraryCompanionPackagesRepository?: LibraryCompanionPackagesRepository;
   authConfig?: AuthConfig;
 };
+
+// mesmo ponto de montagem no PUT /libraries/:id/companion-packages
+export function createLibraryCompanionPackagesRepositoryGetter(
+  opts: LibrariesGetRouteOptions,
+): () => LibraryCompanionPackagesRepository {
+  let repository = opts.libraryCompanionPackagesRepository;
+
+  return () => {
+    if (!repository) {
+      const db = createDb(getDatabaseUrl());
+      repository = {
+        ...createLibraryCompanionPackagesRepository(db),
+        ...createLibrariesRepository(db),
+      };
+    }
+    return repository;
+  };
+}
 
 export const librariesGetRoute: FastifyPluginAsyncZod<
   LibrariesGetRouteOptions
 > = async (app, opts) => {
-  let librariesRepository = opts.librariesRepository;
-
-  function getLibrariesRepository(): LibrariesRepository {
-    if (!librariesRepository) {
-      const db = createDb(getDatabaseUrl());
-      librariesRepository = {
-        ...createLibrariesRepository(db),
-        ...createCategoriesRepository(db),
-      };
-    }
-    return librariesRepository;
-  }
+  const getRepository = createLibraryCompanionPackagesRepositoryGetter(opts);
 
   app.get(
     "/libraries/:id",
@@ -102,7 +126,7 @@ export const librariesGetRoute: FastifyPluginAsyncZod<
         tags: ["Libraries"],
         summary: "Detalha uma biblioteca",
         description:
-          "Retorna uma biblioteca do catálogo global pelo id. Responde 404 se não existir.",
+          "Retorna uma biblioteca do catálogo global pelo id, com o pacote vinculado e os pacotes complementares. Responde 404 se não existir.",
         security: [{ bearerAuth: [] }],
         params: libraryParamsSchema,
         response: {
@@ -113,8 +137,8 @@ export const librariesGetRoute: FastifyPluginAsyncZod<
     },
     async (request, reply) => {
       try {
-        const library = await getLibrary(
-          getLibrariesRepository(),
+        const library = await getLibraryWithCompanionPackages(
+          getRepository(),
           request.params.id,
         );
         return reply.status(200).send(toLibraryResponse(library));

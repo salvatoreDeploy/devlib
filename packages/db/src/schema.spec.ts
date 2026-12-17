@@ -11,6 +11,7 @@ import {
   projectLibraries,
   libraryTags,
   librarySnippets,
+  libraryCompanionPackages,
 } from "./schema";
 
 describe("users", () => {
@@ -405,6 +406,63 @@ describe("librarySnippets (Sprint 6)", () => {
 
   it("posição é única dentro da biblioteca (constraint library_id+position)", () => {
     const { uniqueConstraints } = getTableConfig(librarySnippets);
+
+    const composite = uniqueConstraints.find(
+      (constraint) =>
+        constraint.columns
+          .map((column) => column.name)
+          .sort()
+          .join(",") === "library_id,position",
+    );
+    expect(composite).toBeDefined();
+  });
+});
+
+describe("libraryCompanionPackages (Sprint 6)", () => {
+  it("chama library_companion_packages e tem id, library_id, package_name, dev, position e created_at", () => {
+    const columns = getTableColumns(libraryCompanionPackages);
+
+    expect(getTableConfig(libraryCompanionPackages).name).toBe(
+      "library_companion_packages",
+    );
+    expect(columns.id.name).toBe("id");
+    expect(columns.libraryId.name).toBe("library_id");
+    expect(columns.packageName.name).toBe("package_name");
+    expect(columns.dev.name).toBe("dev");
+    expect(columns.position.name).toBe("position");
+    expect(columns.createdAt.name).toBe("created_at");
+  });
+
+  it("package_name é texto, dev é boolean com default false, position é inteiro; todos obrigatórios", () => {
+    const columns = getTableColumns(libraryCompanionPackages);
+
+    expect(columns.packageName.getSQLType()).toBe("text");
+    expect(columns.dev.getSQLType()).toBe("boolean");
+    expect(columns.dev.default).toBe(false);
+    expect(columns.position.getSQLType()).toBe("integer");
+    for (const key of ["libraryId", "packageName", "dev", "position"] as const) {
+      expect(columns[key].notNull, key).toBe(true);
+    }
+  });
+
+  it("libraryId referencia libraries com onDelete cascade", () => {
+    const { foreignKeys } = getTableConfig(libraryCompanionPackages);
+
+    const libraryFk = foreignKeys.find((fk) =>
+      fk
+        .reference()
+        .columns.map((column) => column.name)
+        .includes("library_id"),
+    );
+    expect(libraryFk).toBeDefined();
+    expect(getTableConfig(libraryFk!.reference().foreignTable).name).toBe(
+      "libraries",
+    );
+    expect(libraryFk?.onDelete).toBe("cascade");
+  });
+
+  it("posição é única dentro da biblioteca (constraint library_id+position)", () => {
+    const { uniqueConstraints } = getTableConfig(libraryCompanionPackages);
 
     const composite = uniqueConstraints.find(
       (constraint) =>

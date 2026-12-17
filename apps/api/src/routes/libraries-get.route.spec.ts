@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildServer } from "../server";
 import { signAccessToken } from "../services/token.service";
-import type { LibrariesRepository } from "../services/libraries.service";
+import type { LibraryCompanionPackagesRepository } from "../services/library-companion-packages.service";
 import type { AuthConfig } from "../config/env";
 
 const fakeAuthConfig: AuthConfig = {
@@ -20,17 +20,15 @@ function authHeader(userId = "user-1") {
   return `Bearer ${token}`;
 }
 
-function fakeLibrariesRepository(
-  overrides: Partial<LibrariesRepository> = {},
-): LibrariesRepository {
+// o detalhe lê a biblioteca e os pacotes complementares pelo mesmo
+// repositório (o de complementares já traz findLibraryById)
+function fakeRepository(
+  overrides: Partial<LibraryCompanionPackagesRepository> = {},
+): LibraryCompanionPackagesRepository {
   return {
-    insertLibrary: vi.fn().mockResolvedValue(undefined),
-    findLibraries: vi.fn().mockResolvedValue([]),
     findLibraryById: vi.fn().mockResolvedValue(undefined),
-    findLibraryByName: vi.fn().mockResolvedValue(undefined),
-    updateLibrary: vi.fn().mockResolvedValue(undefined),
-    deleteLibrary: vi.fn().mockResolvedValue(undefined),
-    findCategoryById: vi.fn().mockResolvedValue(undefined),
+    listLibraryCompanionPackages: vi.fn().mockResolvedValue([]),
+    replaceLibraryCompanionPackages: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
 }
@@ -62,7 +60,7 @@ describe("GET /libraries/:id", () => {
       .mockResolvedValueOnce(base)
       .mockResolvedValueOnce(linkedLibrary);
     const app = buildServer({
-      librariesRepository: fakeLibrariesRepository({ findLibraryById }),
+      libraryCompanionPackagesRepository: fakeRepository({ findLibraryById }),
       authConfig: fakeAuthConfig,
     });
     const get = () =>
@@ -86,6 +84,54 @@ describe("GET /libraries/:id", () => {
     });
   });
 
+  it("inclui companionPackages (packageName + dev, na ordem); [] sem nenhum", async () => {
+    const library = {
+      id: "library-1",
+      name: "Drizzle ORM",
+      categoryId: null,
+      notes: null,
+      createdAt: new Date("2026-09-03T00:00:00Z"),
+      updatedAt: new Date("2026-09-03T00:00:00Z"),
+      ecosystem: "npm",
+      packageName: "drizzle-orm",
+    };
+    const companion = (position: number, packageName: string, dev: boolean) => ({
+      id: `companion-${position}`,
+      libraryId: "library-1",
+      packageName,
+      dev,
+      position,
+      createdAt: new Date("2026-12-17T00:00:00Z"),
+    });
+    const listLibraryCompanionPackages = vi
+      .fn()
+      .mockResolvedValueOnce([
+        companion(0, "pg", false),
+        companion(1, "drizzle-kit", true),
+      ])
+      .mockResolvedValueOnce([]);
+    const app = buildServer({
+      libraryCompanionPackagesRepository: fakeRepository({
+        findLibraryById: vi.fn().mockResolvedValue(library),
+        listLibraryCompanionPackages,
+      }),
+      authConfig: fakeAuthConfig,
+    });
+    const get = () =>
+      app.inject({
+        method: "GET",
+        url: "/libraries/library-1",
+        headers: { authorization: authHeader() },
+      });
+
+    expect((await get()).json().companionPackages).toEqual([
+      { packageName: "pg", dev: false },
+      { packageName: "drizzle-kit", dev: true },
+    ]);
+    expect((await get()).json().companionPackages).toEqual([]);
+    expect(listLibraryCompanionPackages).toHaveBeenCalledWith("library-1");
+  });
+
   it("retorna 200 com a biblioteca quando existe", async () => {
     const library = {
       id: "library-1",
@@ -96,7 +142,7 @@ describe("GET /libraries/:id", () => {
       updatedAt: new Date("2026-09-03T00:00:00Z"),
     };
     const app = buildServer({
-      librariesRepository: fakeLibrariesRepository({
+      libraryCompanionPackagesRepository: fakeRepository({
         findLibraryById: vi.fn().mockResolvedValue(library),
       }),
       authConfig: fakeAuthConfig,
@@ -114,7 +160,7 @@ describe("GET /libraries/:id", () => {
 
   it("não devolve mais configSnippet (substituído por /libraries/:id/snippets)", async () => {
     const app = buildServer({
-      librariesRepository: fakeLibrariesRepository({
+      libraryCompanionPackagesRepository: fakeRepository({
         findLibraryById: vi.fn().mockResolvedValue({
           id: "library-1",
           name: "drizzle-orm",
@@ -139,7 +185,7 @@ describe("GET /libraries/:id", () => {
 
   it("retorna 404 quando a biblioteca não existe", async () => {
     const app = buildServer({
-      librariesRepository: fakeLibrariesRepository(),
+      libraryCompanionPackagesRepository: fakeRepository(),
       authConfig: fakeAuthConfig,
     });
 
@@ -154,7 +200,7 @@ describe("GET /libraries/:id", () => {
 
   it("retorna 401 quando não há token de acesso", async () => {
     const app = buildServer({
-      librariesRepository: fakeLibrariesRepository(),
+      libraryCompanionPackagesRepository: fakeRepository(),
       authConfig: fakeAuthConfig,
     });
 

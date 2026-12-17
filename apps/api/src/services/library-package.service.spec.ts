@@ -61,6 +61,15 @@ const linked = {
   packageCheckedAt: new Date("2026-11-01T00:00:00Z"),
 };
 
+const companion = {
+  id: "companion-1",
+  libraryId: "library-1",
+  packageName: "postcss",
+  dev: false,
+  position: 0,
+  createdAt: date,
+};
+
 function fakeRepository(
   overrides: Partial<LibraryPackageRepository> = {},
 ): LibraryPackageRepository {
@@ -70,6 +79,10 @@ function fakeRepository(
     updateLibraryPackage: vi
       .fn()
       .mockImplementation(async (_id, data) => ({ ...library, ...data })),
+    unlinkLibraryPackage: vi
+      .fn()
+      .mockImplementation(async () => ({ ...library, ...unlinked })),
+    listLibraryCompanionPackages: vi.fn().mockResolvedValue([companion]),
     ...overrides,
   };
 }
@@ -106,6 +119,22 @@ describe("linkLibraryPackage", () => {
     });
     expect(data.packageCheckedAt?.getTime()).toBeGreaterThanOrEqual(before);
     expect(options).toEqual({ touchUpdatedAt: true });
+  });
+
+  it("devolve a biblioteca gravada com os pacotes complementares", async () => {
+    const repository = fakeRepository();
+
+    const result = await linkLibraryPackage(repository, fakeProvider(), {
+      libraryId: "library-1",
+      ecosystem: "npm",
+      packageName: "tailwindcss",
+    });
+
+    expect(result.packageName).toBe("tailwindcss");
+    expect(result.companionPackages).toEqual([companion]);
+    expect(repository.listLibraryCompanionPackages).toHaveBeenCalledWith(
+      "library-1",
+    );
   });
 
   it("biblioteca inexistente: LibraryNotFoundError sem consultar o npm", async () => {
@@ -224,6 +253,20 @@ describe("refreshLibraryPackage", () => {
     expect(options).toEqual({ touchUpdatedAt: false });
   });
 
+  it("devolve a biblioteca com os pacotes complementares", async () => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue(linked),
+    });
+
+    const result = await refreshLibraryPackage(
+      repository,
+      fakeProvider(),
+      "library-1",
+    );
+
+    expect(result.companionPackages).toEqual([companion]);
+  });
+
   it("sem vínculo: LibraryPackageNotLinkedError sem consultar o npm", async () => {
     const repository = fakeRepository();
     const provider = fakeProvider();
@@ -246,18 +289,30 @@ describe("refreshLibraryPackage", () => {
 });
 
 describe("unlinkLibraryPackage", () => {
-  it("limpa o vínculo e todos os metadados", async () => {
+  it("limpa o vínculo e apaga os pacotes complementares (no repositório, numa transação)", async () => {
     const repository = fakeRepository({
       findLibraryById: vi.fn().mockResolvedValue(linked),
     });
 
-    await unlinkLibraryPackage(repository, "library-1");
+    const result = await unlinkLibraryPackage(repository, "library-1");
 
-    expect(repository.updateLibraryPackage).toHaveBeenCalledWith(
-      "library-1",
-      unlinked,
-      { touchUpdatedAt: true },
-    );
+    expect(repository.unlinkLibraryPackage).toHaveBeenCalledWith("library-1");
+    expect(repository.updateLibraryPackage).not.toHaveBeenCalled();
+    expect(result).toMatchObject(unlinked);
+    // sem vínculo não sobra complementar — nem precisa consultar
+    expect(result.companionPackages).toEqual([]);
+    expect(repository.listLibraryCompanionPackages).not.toHaveBeenCalled();
+  });
+
+  it("excluída entre a leitura e o update: LibraryNotFoundError", async () => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue(linked),
+      unlinkLibraryPackage: vi.fn().mockResolvedValue(undefined),
+    });
+
+    await expect(
+      unlinkLibraryPackage(repository, "library-1"),
+    ).rejects.toBeInstanceOf(LibraryNotFoundError);
   });
 
   it("biblioteca inexistente: LibraryNotFoundError", async () => {
@@ -273,7 +328,7 @@ describe("unlinkLibraryPackage", () => {
 
 describe("toLibraryResponse", () => {
   it("sem vínculo: package null e sem as colunas soltas", () => {
-    const response = toLibraryResponse(library);
+    const response = toLibraryResponse({ ...library, companionPackages: [] });
 
     expect(response).toEqual({
       id: "library-1",
@@ -283,11 +338,29 @@ describe("toLibraryResponse", () => {
       createdAt: date,
       updatedAt: date,
       package: null,
+      companionPackages: [],
     });
   });
 
+  it("companionPackages só com packageName e dev, na ordem recebida", () => {
+    const response = toLibraryResponse({
+      ...linked,
+      companionPackages: [
+        companion,
+        { ...companion, id: "companion-2", packageName: "autoprefixer", dev: true, position: 1 },
+      ],
+    });
+
+    expect(response.companionPackages).toEqual([
+      { packageName: "postcss", dev: false },
+      { packageName: "autoprefixer", dev: true },
+    ]);
+  });
+
   it("com vínculo: package com os metadados e checkedAt", () => {
-    expect(toLibraryResponse(linked).package).toEqual({
+    expect(
+      toLibraryResponse({ ...linked, companionPackages: [] }).package,
+    ).toEqual({
       ecosystem: "npm",
       name: "tailwindcss",
       latestVersion: "4.0.0",
@@ -305,6 +378,8 @@ describe("toLibraryResponse", () => {
     void ecosystem;
     void packageName;
 
-    expect(toLibraryResponse(withoutPackage).package).toBeNull();
+    expect(
+      toLibraryResponse({ ...withoutPackage, companionPackages: [] }).package,
+    ).toBeNull();
   });
 });
