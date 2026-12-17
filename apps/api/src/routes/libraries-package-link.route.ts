@@ -12,6 +12,7 @@ import {
   linkLibraryPackage,
 } from "../services/library-package.service";
 import { createLibrariesRepository } from "../repositories/libraries.repository";
+import { createLibraryCompanionPackagesRepository } from "../repositories/library-companion-packages.repository";
 import {
   createNpmProvider,
   InvalidNpmPackageNameError,
@@ -59,6 +60,17 @@ export type LibrariesPackageLinkRouteOptions = {
   authConfig?: AuthConfig;
 };
 
+// as rotas de pacote leem os complementares pra devolver o mesmo schema do
+// detalhe, e desvincular os apaga (mesmo ponto de montagem nas três)
+export function createLibraryPackageRepository(
+  db: ReturnType<typeof createDb>,
+): LibraryPackageRepository {
+  return {
+    ...createLibrariesRepository(db),
+    ...createLibraryCompanionPackagesRepository(db),
+  };
+}
+
 const linkBodySchema = z.object({
   ecosystem: z
     .literal("npm")
@@ -80,7 +92,7 @@ export const librariesPackageLinkRoute: FastifyPluginAsyncZod<
   const npmProvider = opts.npmProvider ?? createNpmProvider();
 
   function getRepository(): LibraryPackageRepository {
-    libraryPackageRepository ??= createLibrariesRepository(
+    libraryPackageRepository ??= createLibraryPackageRepository(
       createDb(getDatabaseUrl()),
     );
     return libraryPackageRepository;

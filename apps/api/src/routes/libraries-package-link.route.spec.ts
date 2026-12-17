@@ -78,6 +78,19 @@ function fakeRepository(
     updateLibraryPackage: vi
       .fn()
       .mockImplementation(async (_id, data) => ({ ...library, ...data })),
+    unlinkLibraryPackage: vi
+      .fn()
+      .mockImplementation(async () => ({ ...library, ...unlinked })),
+    listLibraryCompanionPackages: vi.fn().mockResolvedValue([
+      {
+        id: "companion-1",
+        libraryId: "library-1",
+        packageName: "postcss",
+        dev: false,
+        position: 0,
+        createdAt: date,
+      },
+    ]),
     ...overrides,
   };
 }
@@ -106,6 +119,17 @@ function send(
 }
 
 describe("PUT /libraries/:id/package", () => {
+  it("a resposta traz os pacotes complementares (mesmo schema do detalhe)", async () => {
+    const response = await send("PUT", "/libraries/library-1/package", {
+      payload: { ecosystem: "npm", packageName: "tailwindcss" },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().companionPackages).toEqual([
+      { packageName: "postcss", dev: false },
+    ]);
+  });
+
   it("vincula ao pacote npm e responde 200 com o bloco package", async () => {
     const getPackage = vi.fn().mockResolvedValue(info);
 

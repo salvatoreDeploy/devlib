@@ -1,5 +1,9 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { libraries, projectLibraries } from "@devlib/db";
+import {
+  libraries,
+  libraryCompanionPackages,
+  projectLibraries,
+} from "@devlib/db";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 
@@ -74,6 +78,9 @@ export type LibrariesRepository = {
     data: LibraryPackageColumns,
     options: { touchUpdatedAt: boolean },
   ): Promise<LibraryDetailRecord | undefined>;
+  // limpa o vínculo e os metadados e apaga os pacotes complementares, numa
+  // transação — complementares só fazem sentido com vínculo
+  unlinkLibraryPackage(id: string): Promise<LibraryDetailRecord | undefined>;
   findLibraryByName(name: string): Promise<LibraryRecord | undefined>;
   findLibrariesByNames(names: string[]): Promise<LibraryDetailRecord[]>;
   findLibrariesByPackages(
@@ -93,6 +100,18 @@ export type LibrariesRepository = {
   findLinkedLibrariesByProjectId(
     projectId: string,
   ): Promise<LinkedLibraryRecord[]>;
+};
+
+const UNLINKED: LibraryPackageColumns = {
+  ecosystem: null,
+  packageName: null,
+  latestVersion: null,
+  deprecated: null,
+  packageDescription: null,
+  license: null,
+  homepageUrl: null,
+  repositoryUrl: null,
+  packageCheckedAt: null,
 };
 
 export function createLibrariesRepository(db: DbClient): LibrariesRepository {
@@ -185,6 +204,22 @@ export function createLibrariesRepository(db: DbClient): LibrariesRepository {
         .returning();
 
       return rows[0];
+    },
+
+    async unlinkLibraryPackage(id) {
+      return db.transaction(async (tx) => {
+        await tx
+          .delete(libraryCompanionPackages)
+          .where(eq(libraryCompanionPackages.libraryId, id));
+
+        const rows = await tx
+          .update(libraries)
+          .set({ ...UNLINKED, updatedAt: new Date() })
+          .where(eq(libraries.id, id))
+          .returning();
+
+        return rows[0];
+      });
     },
 
     async updateLibrary(id, data) {
