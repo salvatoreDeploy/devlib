@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { TagInput } from "@/components/tag-input";
 import { LibrarySnippetsFields } from "@/components/library-snippets-fields";
+import { LibraryCompanionPackagesFields } from "@/components/library-companion-packages-fields";
 import {
   Select,
   SelectContent,
@@ -25,6 +26,11 @@ import {
   type Library,
   type LibraryDetail,
 } from "../lib/api/libraries";
+import {
+  replaceLibraryCompanionPackages,
+  ReplaceLibraryCompanionPackagesError,
+} from "../lib/api/companion-packages";
+import { companionPackagesChanged } from "../lib/library-companion-packages-form";
 import { getCategories } from "../lib/api/categories";
 import {
   addTagToLibrary,
@@ -53,16 +59,32 @@ const editLibraryFormSchema = z.object({
   categoryId: z.string().optional(),
   notes: z.string().optional(),
   snippets: librarySnippetsSchema,
+  // vêm da busca no npm e dos peers (nomes já válidos e sem repetir)
+  companionPackages: z.array(
+    z.object({ packageName: z.string(), dev: z.boolean() }),
+  ),
 });
 
-// PATCH deu certo e o PUT dos arquivos não: o form continua aberto, e
-// Salvar de novo repete as duas chamadas sem problema
-class SnippetsNotSavedError extends Error {}
+// PATCH deu certo e algum PUT (arquivos/complementares) não: o form continua
+// aberto, e Salvar de novo repete as chamadas sem problema. Uma linha por
+// falha — os dois PUT são tentados de forma independente
+class PartiallySavedError extends Error {
+  constructor(readonly lines: string[]) {
+    super(lines.join(" "));
+  }
+}
+
+function apiMessage(error: unknown, ...known: (new () => Error)[]) {
+  return known.some((type) => error instanceof type)
+    ? (error as Error).message
+    : "tente novamente.";
+}
 
 type EditLibraryFormValues = z.infer<typeof editLibraryFormSchema>;
 
 type EditLibraryFormProps = {
-  library: Library;
+  // detalhe (GET /libraries/:id): traz o vínculo npm e os complementares
+  library: LibraryDetail;
   onCancel: () => void;
   onSaved: (library: Library) => void;
   // dentro de um Sheet, o drawer passa o SheetTitle (o Radix exige um título)
@@ -104,6 +126,7 @@ export function EditLibraryForm({
       categoryId: library.categoryId ?? "",
       notes: library.notes ?? "",
       snippets: [],
+      companionPackages: library.companionPackages ?? [],
     },
   });
   const {
@@ -136,7 +159,9 @@ export function EditLibraryForm({
   // vínculo do detalhe até o refetch
   function applyUpdatedLibrary(updated: Library) {
     queryClient.setQueryData<LibraryDetail>(["library", library.id], (old) =>
-      old ? { ...old, ...updated } : { ...updated, package: null },
+      old
+        ? { ...old, ...updated }
+        : { ...updated, package: null, companionPackages: [] },
     );
     queryClient.invalidateQueries({ queryKey: ["library", library.id] });
     queryClient.invalidateQueries({ queryKey: ["libraries-catalog"] });
@@ -160,25 +185,57 @@ export function EditLibraryForm({
       });
       applyUpdatedLibrary(updated);
 
+      const failures: string[] = [];
+
       // arquivos não carregados (busca falhou): não mexe em nada deles
       const savedSnippets = snippetsQuery.data;
-      if (!savedSnippets || !snippetsInitialized.current) {
-        return updated;
-      }
-
-      if (snippetsChanged(savedSnippets, data.snippets)) {
+      if (
+        savedSnippets &&
+        snippetsInitialized.current &&
+        snippetsChanged(savedSnippets, data.snippets)
+      ) {
         try {
           const saved = await replaceLibrarySnippets(library.id, data.snippets);
           queryClient.setQueryData(librarySnippetsQueryKey(library.id), saved);
         } catch (error) {
-          throw new SnippetsNotSavedError(
-            `Biblioteca salva, mas os arquivos de configuração não: ${
-              error instanceof ReplaceLibrarySnippetsError
-                ? error.message
-                : "tente novamente."
-            }`,
+          failures.push(
+            `Biblioteca salva, mas os arquivos de configuração não: ${apiMessage(
+              error,
+              ReplaceLibrarySnippetsError,
+            )}`,
           );
         }
+      }
+
+      // só com vínculo npm (a API responde 409 sem)
+      if (
+        library.package &&
+        companionPackagesChanged(
+          library.companionPackages ?? [],
+          data.companionPackages,
+        )
+      ) {
+        try {
+          const saved = await replaceLibraryCompanionPackages(
+            library.id,
+            data.companionPackages,
+          );
+          queryClient.setQueryData<LibraryDetail>(
+            ["library", library.id],
+            (old) => (old ? { ...old, companionPackages: saved } : old),
+          );
+        } catch (error) {
+          failures.push(
+            `Biblioteca salva, mas os pacotes complementares não: ${apiMessage(
+              error,
+              ReplaceLibraryCompanionPackagesError,
+            )}`,
+          );
+        }
+      }
+
+      if (failures.length > 0) {
+        throw new PartiallySavedError(failures);
       }
 
       return updated;
@@ -297,6 +354,18 @@ export function EditLibraryForm({
           {snippetsQuery.data && <LibrarySnippetsFields />}
         </div>
 
+        {library.package && (
+          <div className="flex flex-col gap-[7px]">
+            <Label className="text-[12.5px] font-medium text-secondary-foreground">
+              Pacotes complementares
+            </Label>
+            <LibraryCompanionPackagesFields
+              linkedPackageName={library.package.name}
+              peerDependencies={library.package.peerDependencies ?? null}
+            />
+          </div>
+        )}
+
         <div className="flex flex-col gap-[7px]">
           <Label className="text-[12.5px] font-medium text-secondary-foreground">
             Tags
@@ -317,10 +386,15 @@ export function EditLibraryForm({
 
         {mutation.isError && (
           <p role="alert" className="text-xs text-destructive">
-            {mutation.error instanceof UpdateLibraryError ||
-            mutation.error instanceof SnippetsNotSavedError
-              ? mutation.error.message
-              : "Não foi possível atualizar a biblioteca. Tente novamente."}
+            {mutation.error instanceof PartiallySavedError
+              ? mutation.error.lines.map((line) => (
+                  <span key={line} className="block">
+                    {line}
+                  </span>
+                ))
+              : mutation.error instanceof UpdateLibraryError
+                ? mutation.error.message
+                : "Não foi possível atualizar a biblioteca. Tente novamente."}
           </p>
         )}
 

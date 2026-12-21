@@ -218,7 +218,7 @@ Fica para depois do MVP (v1.1+):
   > Ex: drizzle-orm precisa de `pg` e de `drizzle-kit` como dev. Só com vínculo npm; sem PyPI, sem adicionar peers sozinho e sem preencher pela importação do `package.json`.
   - [x] `packages/db` + API: tabela `library_companion_packages` (`library_id` com cascade, `package_name`, `dev`, `position`) + migration; `GET /libraries/:id` devolve `companionPackages`; `PUT /libraries/:id/companion-packages` substitui a lista (até 20, nome npm válido, sem repetir o pacote vinculado), com zod
   - [x] API: provider npm lê `peerDependencies` (+ `peerDependenciesMeta.optional`) da versão `latest` no vínculo e na verificação; guardadas na biblioteca e devolvidas no detalhe como sugestões (opcionais marcados)
-  - [ ] Web: "Instalação" agrupa `npm i <pacote> <complementares>` e `npm i -D <complementares dev>`, cada linha com copiar; modo edição ganha a lista (busca no npm pra adicionar, marcador "dev", remover) e oferece os peers sugeridos com um clique; desenhado antes no `.pen`
+  - [x] Web: "Instalação" agrupa `npm i <pacote> <complementares>` e `npm i -D <complementares dev>`, cada linha com copiar; modo edição ganha a lista (busca no npm pra adicionar, marcador "dev", remover) e oferece os peers sugeridos com um clique; desenhado antes no `.pen`
 - [ ] Resumo e filtro por status na Home (api + web)
   - [ ] API: `GET /libraries/catalog` aceita filtro `status` e as facetas devolvem as contagens por status
   - [ ] Web: cards de resumo (Atualizadas/Desatualizadas/Depreciadas) e filtro de status na seção "Bibliotecas" da Home, como no `.pen`

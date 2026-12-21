@@ -48,9 +48,11 @@ import {
   GetLibraryError,
   getLibraryProjects,
   GetLibraryProjectsError,
+  type LibraryCompanionPackage,
   type LibraryDetail,
   type LibraryProject,
 } from "../lib/api/libraries";
+import { installCommands } from "../lib/library-companion-packages-form";
 import {
   associateLibraryToProject,
   AssociateLibraryToProjectError,
@@ -216,15 +218,10 @@ function LibraryDetailContent({
 
       {/* só com vínculo: sem pacote não há o que instalar */}
       {library.package && (
-        <div className="flex flex-col gap-[7px]">
-          <h3 className="text-[12.5px] font-medium text-secondary-foreground">
-            Instalação
-          </h3>
-          <CodeBlock
-            code={`npm i ${library.package.name}`}
-            copyLabel="Copiar comando de instalação"
-          />
-        </div>
+        <LibraryInstallSection
+          packageName={library.package.name}
+          companionPackages={library.companionPackages ?? []}
+        />
       )}
 
       <LibrarySnippetsView libraryId={library.id} />
@@ -551,6 +548,35 @@ function AssociateProjectSection({
             </p>
           )}
         </form>
+      )}
+    </div>
+  );
+}
+
+// pacote vinculado + complementares de produção numa linha; dev numa segunda
+// (`npm i -D`), só quando houver algum
+function LibraryInstallSection({
+  packageName,
+  companionPackages,
+}: {
+  packageName: string;
+  companionPackages: LibraryCompanionPackage[];
+}) {
+  const commands = installCommands(packageName, companionPackages);
+  return (
+    <div className="flex flex-col gap-[7px]">
+      <h3 className="text-[12.5px] font-medium text-secondary-foreground">
+        Instalação
+      </h3>
+      <CodeBlock
+        code={commands.dependencies}
+        copyLabel="Copiar comando de instalação"
+      />
+      {commands.devDependencies && (
+        <CodeBlock
+          code={commands.devDependencies}
+          copyLabel="Copiar comando de instalação (dev)"
+        />
       )}
     </div>
   );

@@ -16,6 +16,16 @@ export type Library = {
   updatedAt: string;
 };
 
+// peer da versão mais recente no npm — sugestão de pacote complementar
+export type LibraryPeerDependency = {
+  packageName: string;
+  versionRange: string;
+  optional: boolean;
+};
+
+// pacote instalado junto com o vinculado; dev → `npm i -D`
+export type LibraryCompanionPackage = { packageName: string; dev: boolean };
+
 // pacote vinculado no registry + metadados guardados na última verificação
 // (checkedAt null = vinculada pela importação, nunca verificada)
 export type LibraryPackage = {
@@ -28,12 +38,15 @@ export type LibraryPackage = {
   homepageUrl: string | null;
   repositoryUrl: string | null;
   checkedAt: string | null;
+  // lista crua do npm (null = nunca verificado)
+  peerDependencies: LibraryPeerDependency[] | null;
 };
 
-// GET /libraries/:id e as rotas de pacote devolvem o bloco package; o PATCH
-// e as listagens, não
+// GET /libraries/:id e as rotas de pacote devolvem o bloco package e os
+// complementares; o PATCH e as listagens, não
 export type LibraryDetail = Library & {
   package: LibraryPackage | null;
+  companionPackages: LibraryCompanionPackage[];
 };
 
 export type UpdateLibraryInput = {

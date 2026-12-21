@@ -35,6 +35,7 @@ const pkg: LibraryPackage = {
   homepageUrl: "https://orm.drizzle.team",
   repositoryUrl: "https://github.com/drizzle-team/drizzle-orm",
   checkedAt: new Date(Date.now() - 3 * DAY).toISOString(),
+  peerDependencies: [],
 };
 
 const base = {
@@ -44,6 +45,7 @@ const base = {
   notes: null,
   createdAt: "2026-09-03T00:00:00.000Z",
   updatedAt: "2026-09-03T00:00:00.000Z",
+  companionPackages: [],
 };
 
 function renderSection(library: LibraryDetail) {

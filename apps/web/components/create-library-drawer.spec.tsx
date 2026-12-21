@@ -125,7 +125,9 @@ function linkedDetail(libraryId: string, packageName: string) {
       homepageUrl: null,
       repositoryUrl: null,
       checkedAt: "2026-12-12T00:00:00.000Z",
+      peerDependencies: [],
     },
+    companionPackages: [],
   };
 }
 
