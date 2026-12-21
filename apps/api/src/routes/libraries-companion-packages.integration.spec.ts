@@ -19,6 +19,7 @@ function fakeNpm() {
       license: null,
       homepageUrl: null,
       repositoryUrl: null,
+      peerDependencies: [],
     })),
   };
 }

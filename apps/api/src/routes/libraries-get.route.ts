@@ -40,6 +40,22 @@ const packageResponseSchema = z
       .date()
       .nullable()
       .describe("Quando os metadados foram buscados no registry."),
+    peerDependencies: z
+      .array(
+        z.object({
+          packageName: z.string().describe("Nome do peer no npm."),
+          versionRange: z
+            .string()
+            .describe("Faixa de versão como publicada (ex: `^18 || ^19`)."),
+          optional: z
+            .boolean()
+            .describe("true quando o npm marca o peer como opcional."),
+        }),
+      )
+      .nullable()
+      .describe(
+        "peerDependencies da versão mais recente na última verificação — sugestões de pacotes complementares (lista crua, sem tirar os que já são complementares). null = nunca verificado.",
+      ),
   })
   .nullable()
   .describe(

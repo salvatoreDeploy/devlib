@@ -10,6 +10,14 @@ export const NPM_REGISTRY_URL = "https://registry.npmjs.org";
 export const NPM_TIMEOUT_MS = 5000;
 // resultados por busca (autopreenchimento no cadastro de biblioteca)
 export const NPM_SEARCH_SIZE = 8;
+// teto de peers guardados por pacote (o manifesto vem de fora)
+export const NPM_MAX_PEER_DEPENDENCIES = 50;
+
+export type NpmPeerDependency = {
+  packageName: string;
+  versionRange: string;
+  optional: boolean;
+};
 
 export type NpmPackageInfo = {
   name: string;
@@ -20,6 +28,8 @@ export type NpmPackageInfo = {
   license: string | null;
   homepageUrl: string | null;
   repositoryUrl: string | null;
+  // peers da versão latest (sugestões de pacotes complementares); [] sem peers
+  peerDependencies: NpmPeerDependency[];
 };
 
 export type NpmSearchResult = {
@@ -68,6 +78,8 @@ const manifestSchema = z.object({
   license: z.unknown().optional(),
   homepage: z.unknown().optional(),
   repository: z.unknown().optional(),
+  peerDependencies: z.unknown().optional(),
+  peerDependenciesMeta: z.unknown().optional(),
 });
 
 // resposta de /-/v1/search: só `objects` é exigido; cada item é validado à
@@ -160,6 +172,40 @@ function normalizeDeprecated(value: string | boolean | undefined) {
   return value === true ? "Pacote marcado como depreciado no npm." : null;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// peerDependencies { nome: faixa } + peerDependenciesMeta { nome: { optional } }
+// → lista na ordem do manifesto. Item malformado é descartado sem derrubar o
+// vínculo; peer listado só no meta é ignorado (o npm não o trata como peer)
+function normalizePeerDependencies(
+  peers: unknown,
+  meta: unknown,
+): NpmPeerDependency[] {
+  if (!isPlainObject(peers)) {
+    return [];
+  }
+  const metaByName = isPlainObject(meta) ? meta : {};
+
+  const result: NpmPeerDependency[] = [];
+  for (const [packageName, versionRange] of Object.entries(peers)) {
+    if (result.length >= NPM_MAX_PEER_DEPENDENCIES) {
+      break;
+    }
+    if (typeof versionRange !== "string" || !isValidNpmPackageName(packageName)) {
+      continue;
+    }
+    const entryMeta = metaByName[packageName];
+    result.push({
+      packageName,
+      versionRange,
+      optional: isPlainObject(entryMeta) && entryMeta.optional === true,
+    });
+  }
+  return result;
+}
+
 type NpmProviderOptions = {
   fetch?: typeof fetch;
   registryUrl?: string;
@@ -232,6 +278,10 @@ export function createNpmProvider({
       license: normalizeLicense(manifest.license),
       homepageUrl: normalizeHomepage(manifest.homepage),
       repositoryUrl: normalizeRepository(manifest.repository),
+      peerDependencies: normalizePeerDependencies(
+        manifest.peerDependencies,
+        manifest.peerDependenciesMeta,
+      ),
     };
   }
 

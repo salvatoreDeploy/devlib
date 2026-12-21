@@ -60,6 +60,7 @@ describe("npm provider — getPackage", () => {
       license: "MIT",
       homepageUrl: "https://react.dev/",
       repositoryUrl: "https://github.com/facebook/react",
+      peerDependencies: [],
     });
   });
 
@@ -88,6 +89,109 @@ describe("npm provider — getPackage", () => {
       license: null,
       homepageUrl: null,
       repositoryUrl: null,
+      peerDependencies: [],
+    });
+  });
+
+  describe("peerDependencies (sugestões de pacotes complementares)", () => {
+    function getWith(extra: Record<string, unknown>) {
+      const { provider } = providerWith(async () =>
+        jsonResponse({ name: "x", version: "1.0.0", ...extra }),
+      );
+      return provider.getPackage("x");
+    }
+
+    it("devolve nome, faixa de versão e optional, na ordem do manifesto", async () => {
+      const result = await getWith({
+        peerDependencies: {
+          react: "^18 || ^19",
+          "react-dom": "^18 || ^19",
+          "@types/react": "*",
+        },
+        peerDependenciesMeta: { "@types/react": { optional: true } },
+      });
+
+      expect(result.peerDependencies).toEqual([
+        { packageName: "react", versionRange: "^18 || ^19", optional: false },
+        {
+          packageName: "react-dom",
+          versionRange: "^18 || ^19",
+          optional: false,
+        },
+        { packageName: "@types/react", versionRange: "*", optional: true },
+      ]);
+    });
+
+    it("optional só com peerDependenciesMeta[nome].optional === true", async () => {
+      const result = await getWith({
+        peerDependencies: { a: "1", b: "2", c: "3" },
+        peerDependenciesMeta: {
+          a: { optional: "true" },
+          b: { optional: false },
+          c: "sim",
+        },
+      });
+
+      expect(result.peerDependencies.map((peer) => peer.optional)).toEqual([
+        false,
+        false,
+        false,
+      ]);
+    });
+
+    it("peer listado só em peerDependenciesMeta é ignorado", async () => {
+      const result = await getWith({
+        peerDependencies: { react: "^19" },
+        peerDependenciesMeta: { typescript: { optional: true } },
+      });
+
+      expect(result.peerDependencies.map((peer) => peer.packageName)).toEqual([
+        "react",
+      ]);
+    });
+
+    it("descarta item com nome npm inválido ou faixa que não é texto, sem derrubar o vínculo", async () => {
+      const result = await getWith({
+        peerDependencies: {
+          react: "^19",
+          "Nome Invalido": "^1",
+          pg: 8,
+          vue: "",
+        },
+      });
+
+      expect(result.peerDependencies).toEqual([
+        { packageName: "react", versionRange: "^19", optional: false },
+        { packageName: "vue", versionRange: "", optional: false },
+      ]);
+    });
+
+    it.each([
+      ["texto", "react"],
+      ["lista", ["react"]],
+      ["null", null],
+    ])(
+      "peerDependencies em formato inesperado (%s) vira [] sem derrubar o vínculo",
+      async (_case, peerDependencies) => {
+        const result = await getWith({
+          peerDependencies,
+          peerDependenciesMeta: "x",
+        });
+
+        expect(result.latestVersion).toBe("1.0.0");
+        expect(result.peerDependencies).toEqual([]);
+      },
+    );
+
+    it("guarda no máximo 50 peers", async () => {
+      const peerDependencies = Object.fromEntries(
+        Array.from({ length: 60 }, (_, i) => [`peer-${i}`, "*"]),
+      );
+
+      const result = await getWith({ peerDependencies });
+
+      expect(result.peerDependencies).toHaveLength(50);
+      expect(result.peerDependencies[49].packageName).toBe("peer-49");
     });
   });
 

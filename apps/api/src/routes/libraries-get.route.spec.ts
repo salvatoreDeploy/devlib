@@ -54,6 +54,10 @@ describe("GET /libraries/:id", () => {
       homepageUrl: "https://tailwindcss.com",
       repositoryUrl: null,
       packageCheckedAt: new Date("2026-12-01T00:00:00Z"),
+      peerDependencies: [
+        { packageName: "postcss", versionRange: "^8", optional: false },
+        { packageName: "@types/node", versionRange: "*", optional: true },
+      ],
     };
     const findLibraryById = vi
       .fn()
@@ -81,7 +85,45 @@ describe("GET /libraries/:id", () => {
       homepageUrl: "https://tailwindcss.com",
       repositoryUrl: null,
       checkedAt: "2026-12-01T00:00:00.000Z",
+      peerDependencies: [
+        { packageName: "postcss", versionRange: "^8", optional: false },
+        { packageName: "@types/node", versionRange: "*", optional: true },
+      ],
     });
+  });
+
+  it("package.peerDependencies é null quando o pacote nunca foi verificado (vinculado pela importação)", async () => {
+    const app = buildServer({
+      libraryCompanionPackagesRepository: fakeRepository({
+        findLibraryById: vi.fn().mockResolvedValue({
+          id: "library-1",
+          name: "tailwind css",
+          categoryId: null,
+          notes: null,
+          createdAt: new Date("2026-09-03T00:00:00Z"),
+          updatedAt: new Date("2026-09-03T00:00:00Z"),
+          ecosystem: "npm",
+          packageName: "tailwindcss",
+          latestVersion: null,
+          deprecated: null,
+          packageDescription: null,
+          license: null,
+          homepageUrl: null,
+          repositoryUrl: null,
+          packageCheckedAt: null,
+          peerDependencies: null,
+        }),
+      }),
+      authConfig: fakeAuthConfig,
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/libraries/library-1",
+      headers: { authorization: authHeader() },
+    });
+
+    expect(response.json().package.peerDependencies).toBeNull();
   });
 
   it("inclui companionPackages (packageName + dev, na ordem); [] sem nenhum", async () => {

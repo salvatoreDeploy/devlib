@@ -52,6 +52,7 @@ function detail(name: string) {
     homepageUrl: null,
     repositoryUrl: null,
     packageCheckedAt: null,
+    peerDependencies: null,
   };
 }
 
@@ -96,6 +97,7 @@ function fakeNpm() {
         license: null,
         homepageUrl: null,
         repositoryUrl: null,
+        peerDependencies: [],
       };
     }),
   };

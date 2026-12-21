@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildServer } from "../server";
-import { insertLibrary } from "../../test/integration/test-db";
+import { eq } from "drizzle-orm";
+import { libraries } from "@devlib/db";
+import { getTestDb, insertLibrary } from "../../test/integration/test-db";
 import { bearer, signUp } from "../../test/integration/http";
 import {
   NpmPackageNotFoundError,
@@ -25,6 +27,7 @@ function fakeNpm(byName: Record<string, Partial<NpmPackageInfo>>) {
         license: null,
         homepageUrl: null,
         repositoryUrl: null,
+        peerDependencies: [],
         ...info,
       };
     }),
@@ -107,6 +110,7 @@ describe("vínculo da biblioteca com o pacote npm (Postgres real)", () => {
       license: "Apache-2.0",
       homepageUrl: null,
       repositoryUrl: null,
+      peerDependencies: [],
     });
 
     const refreshed = await call(
@@ -120,6 +124,52 @@ describe("vínculo da biblioteca com o pacote npm (Postgres real)", () => {
       deprecated: "request has been deprecated",
       license: "Apache-2.0",
     });
+  });
+
+  it("peers do npm: gravados ao vincular, regravados no refresh, limpos ao desvincular", async () => {
+    const npm = fakeNpm({
+      tailwindcss: {
+        peerDependencies: [
+          { packageName: "postcss", versionRange: "^8", optional: false },
+          { packageName: "@types/node", versionRange: "*", optional: true },
+        ],
+      },
+    });
+    const { tailwind, call } = await setup(npm);
+
+    await call("PUT", `/libraries/${tailwind.id}/package`, {
+      ecosystem: "npm",
+      packageName: "tailwindcss",
+    });
+    const detail = await call("GET", `/libraries/${tailwind.id}`);
+    expect(detail.json().package.peerDependencies).toEqual([
+      { packageName: "postcss", versionRange: "^8", optional: false },
+      { packageName: "@types/node", versionRange: "*", optional: true },
+    ]);
+
+    npm.getPackage.mockResolvedValueOnce({
+      name: "tailwindcss",
+      latestVersion: "4.2.0",
+      deprecated: null,
+      description: null,
+      license: null,
+      homepageUrl: null,
+      repositoryUrl: null,
+      peerDependencies: [],
+    });
+    const refreshed = await call(
+      "POST",
+      `/libraries/${tailwind.id}/package/refresh`,
+    );
+    expect(refreshed.json().package.peerDependencies).toEqual([]);
+
+    const unlinked = await call("DELETE", `/libraries/${tailwind.id}/package`);
+    expect(unlinked.json().package).toBeNull();
+    const relinkedRow = await getTestDb()
+      .select({ peerDependencies: libraries.peerDependencies })
+      .from(libraries)
+      .where(eq(libraries.id, tailwind.id));
+    expect(relinkedRow[0].peerDependencies).toBeNull();
   });
 
   it("DELETE desvincula e libera o pacote pra outra biblioteca", async () => {

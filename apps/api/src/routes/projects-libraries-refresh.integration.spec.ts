@@ -26,6 +26,7 @@ function fakeNpm(latest: Record<string, string>) {
         license: "MIT",
         homepageUrl: null,
         repositoryUrl: null,
+        peerDependencies: [],
       };
     }),
   };
