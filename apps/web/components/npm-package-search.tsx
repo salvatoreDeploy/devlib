@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Link2, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -15,22 +21,49 @@ const MIN_SEARCH_LENGTH = 2;
 // mesma espera da busca no catálogo: só consulta quando a digitação para
 const SEARCH_DEBOUNCE_MS = 300;
 
+const CREATE_HINT =
+  "Escolher um pacote preenche o nome e sugere a descrição como nota. A biblioteca já é criada vinculada ao npm.";
+const CREATE_UNAVAILABLE =
+  "Não foi possível consultar o npm agora. Tente de novo ou preencha os campos à mão.";
+
 type NpmPackageSearchProps = {
-  // pacote escolhido (controlado pelo drawer, que cria já vinculado a ele)
-  selected: NpmPackageSearchResult | null;
   onSelect: (pkg: NpmPackageSearchResult) => void;
-  onClear: () => void;
+  // pacote escolhido (drawer de criação, que cria já vinculado a ele) +
+  // desfazer; sem eles, não há indicador de vínculo
+  selected?: NpmPackageSearchResult | null;
+  onClear?: () => void;
+  label?: string;
+  placeholder?: string;
+  // null esconde a dica
+  hint?: ReactNode;
+  unavailableMessage?: string;
+  // pacotes que não podem ser escolhidos (ex: já na lista de complementares)
+  excludeNames?: string[];
+  // volta o campo pro vazio depois de escolher (adicionar vários)
+  clearOnSelect?: boolean;
 };
 
-// Busca no npm do drawer "Criar biblioteca" (padrão "Campo de busca com
-// resultados em dropdown" do docs/FRONTEND.md). Vive dentro do <form> de
-// criação: Enter nos campos não pode submeter o formulário.
+// Busca no npm (padrão "Campo de busca com resultados em dropdown" do
+// docs/FRONTEND.md): drawer "Criar biblioteca" (padrões) e lista de pacotes
+// complementares do modo edição. Vive dentro de um <form>: Enter nos campos
+// não pode submeter o formulário.
 export function NpmPackageSearch({
-  selected,
-  onSelect,
+  onSelect: onSelectProp,
+  selected = null,
   onClear,
+  label = "Buscar no npm",
+  placeholder = "nome do pacote",
+  hint = CREATE_HINT,
+  unavailableMessage = CREATE_UNAVAILABLE,
+  excludeNames = [],
+  clearOnSelect = false,
 }: NpmPackageSearchProps) {
   const [search, setSearch] = useState("");
+
+  function onSelect(pkg: NpmPackageSearchResult) {
+    onSelectProp(pkg);
+    if (clearOnSelect) setSearch("");
+  }
   const term = search.trim();
   const searchable = term.length >= MIN_SEARCH_LENGTH;
   const [debouncedTerm, setDebouncedTerm] = useState("");
@@ -56,7 +89,10 @@ export function NpmPackageSearch({
 
   // resultado só vale pro termo já buscado; enquanto digita/carrega, "buscando..."
   const isSearching = searchable && (term !== debouncedTerm || query.isLoading);
-  const results = !isSearching && query.data ? query.data : [];
+  const results =
+    !isSearching && query.data
+      ? query.data.filter((pkg) => !excludeNames.includes(pkg.name))
+      : [];
 
   function focusSibling(event: KeyboardEvent<HTMLElement>, offset: number) {
     const options = Array.from(
@@ -101,7 +137,7 @@ export function NpmPackageSearch({
         htmlFor={ids.input}
         className="text-[12.5px] font-medium text-secondary-foreground"
       >
-        Buscar no npm
+        {label}
       </Label>
       <div className="relative">
         <Search
@@ -112,11 +148,11 @@ export function NpmPackageSearch({
           id={ids.input}
           type="search"
           autoComplete="off"
-          placeholder="nome do pacote"
+          placeholder={placeholder}
           className="pl-9"
           aria-controls={results.length > 0 ? ids.listbox : undefined}
           aria-expanded={results.length > 0}
-          aria-describedby={ids.hint}
+          aria-describedby={hint !== null ? ids.hint : undefined}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           onKeyDown={handleSearchKeyDown}
@@ -137,8 +173,7 @@ export function NpmPackageSearch({
               role="alert"
               className="px-3 py-[9px] text-[13px] text-destructive"
             >
-              Não foi possível consultar o npm agora. Tente de novo ou preencha
-              os campos à mão.
+              {unavailableMessage}
             </p>
           ) : results.length > 0 ? (
             <ul id={ids.listbox} role="listbox" aria-label="Pacotes do npm">
@@ -192,7 +227,7 @@ export function NpmPackageSearch({
         </div>
       )}
 
-      {selected && (
+      {selected && onClear && (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-border-faint bg-surface-raised px-2.5 py-[7px]">
           <span className="flex min-w-0 items-center gap-[7px] text-[12.5px] text-muted-foreground">
             <Link2 aria-hidden="true" className="size-[13px] shrink-0" />
@@ -212,10 +247,11 @@ export function NpmPackageSearch({
         </div>
       )}
 
-      <p id={ids.hint} className="text-xs text-muted-foreground">
-        Escolher um pacote preenche o nome e sugere a descrição como nota. A
-        biblioteca já é criada vinculada ao npm.
-      </p>
+      {hint !== null && (
+        <p id={ids.hint} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

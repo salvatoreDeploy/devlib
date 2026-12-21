@@ -3,7 +3,16 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EditLibraryForm } from "./edit-library-form";
-import { updateLibrary, UpdateLibraryError } from "../lib/api/libraries";
+import {
+  updateLibrary,
+  UpdateLibraryError,
+  type LibraryDetail,
+  type LibraryPackage,
+} from "../lib/api/libraries";
+import {
+  replaceLibraryCompanionPackages,
+  ReplaceLibraryCompanionPackagesError,
+} from "../lib/api/companion-packages";
 import { getCategories } from "../lib/api/categories";
 import {
   addTagToLibrary,
@@ -36,6 +45,13 @@ vi.mock("../lib/api/tags", async () => {
   const actual =
     await vi.importActual<typeof import("../lib/api/tags")>("../lib/api/tags");
   return { ...actual, listLibraryTags: vi.fn(), addTagToLibrary: vi.fn() };
+});
+
+vi.mock("../lib/api/companion-packages", async () => {
+  const actual = await vi.importActual<
+    typeof import("../lib/api/companion-packages")
+  >("../lib/api/companion-packages");
+  return { ...actual, replaceLibraryCompanionPackages: vi.fn() };
 });
 
 vi.mock("../lib/api/snippets", async () => {
@@ -73,7 +89,8 @@ const categories = [
   },
 ];
 
-function renderForm(overrides: Partial<typeof library> = {}) {
+// o detalhe (GET /libraries/:id) traz o bloco package e os complementares
+function renderForm(overrides: Partial<LibraryDetail> = {}) {
   const queryClient = new QueryClient();
   const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
   const onCancel = vi.fn();
@@ -81,7 +98,12 @@ function renderForm(overrides: Partial<typeof library> = {}) {
   render(
     <QueryClientProvider client={queryClient}>
       <EditLibraryForm
-        library={{ ...library, ...overrides }}
+        library={{
+          package: null,
+          companionPackages: [],
+          ...library,
+          ...overrides,
+        }}
         onCancel={onCancel}
         onSaved={onSaved}
       />
@@ -137,6 +159,7 @@ describe("EditLibraryForm", () => {
     vi.mocked(getLibrarySnippets).mockReset();
     vi.mocked(getLibrarySnippets).mockResolvedValue([]);
     vi.mocked(replaceLibrarySnippets).mockReset();
+    vi.mocked(replaceLibraryCompanionPackages).mockReset();
   });
 
   it("mostra o título, deixa claro que edita o catálogo e vem pré-preenchido", async () => {
@@ -526,6 +549,194 @@ describe("EditLibraryForm", () => {
         categoryId: "category-1",
         notes: "ORM leve",
       });
+    });
+  });
+
+  describe("pacotes complementares", () => {
+    const linkedPackage: LibraryPackage = {
+      ecosystem: "npm",
+      name: "drizzle-orm",
+      latestVersion: "0.45.2",
+      deprecated: null,
+      description: null,
+      license: null,
+      homepageUrl: null,
+      repositoryUrl: null,
+      checkedAt: "2026-12-20T00:00:00.000Z",
+      peerDependencies: [
+        { packageName: "pg", versionRange: ">=8", optional: true },
+        { packageName: "postgres", versionRange: ">=3", optional: true },
+      ],
+    };
+    const savedCompanions = [
+      { packageName: "pg", dev: false },
+      { packageName: "drizzle-kit", dev: true },
+    ];
+
+    function renderLinked() {
+      return renderForm({
+        package: linkedPackage,
+        companionPackages: savedCompanions,
+      });
+    }
+
+    it("sem vínculo npm, não mostra a seção", async () => {
+      renderForm();
+      await waitForSnippets();
+
+      expect(screen.queryByText("Pacotes complementares")).toBeNull();
+    });
+
+    it("com vínculo, mostra os complementares salvos e os peers que faltam", async () => {
+      renderLinked();
+      await waitForSnippets();
+
+      expect(screen.getByText("Pacotes complementares")).not.toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Instalar drizzle-kit como dev" }),
+      ).not.toBeNull();
+      expect(
+        screen.getByRole("button", {
+          name: "Adicionar peer postgres (opcional)",
+        }),
+      ).not.toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /adicionar peer pg/i }),
+      ).toBeNull();
+    });
+
+    it("Salvar sem mexer na lista não chama o PUT dos complementares", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      const user = userEvent.setup();
+      const { onSaved } = renderLinked();
+      await waitForSnippets();
+
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => {
+        expect(onSaved).toHaveBeenCalled();
+      });
+      expect(replaceLibraryCompanionPackages).not.toHaveBeenCalled();
+    });
+
+    it("Salvar com a lista alterada faz o PUT com a lista inteira e grava a resposta no detalhe", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      const saved = [
+        { packageName: "pg", dev: true },
+        { packageName: "drizzle-kit", dev: true },
+        { packageName: "postgres", dev: false },
+      ];
+      vi.mocked(replaceLibraryCompanionPackages).mockResolvedValue(saved);
+      const user = userEvent.setup();
+      const { onSaved, queryClient } = renderLinked();
+      queryClient.setQueryData(["library", "library-1"], {
+        ...library,
+        package: linkedPackage,
+        companionPackages: savedCompanions,
+      });
+      await waitForSnippets();
+
+      await user.click(
+        screen.getByRole("button", { name: "Instalar pg como dev" }),
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: "Adicionar peer postgres (opcional)",
+        }),
+      );
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      await waitFor(() => {
+        expect(onSaved).toHaveBeenCalled();
+      });
+      expect(replaceLibraryCompanionPackages).toHaveBeenCalledWith(
+        "library-1",
+        saved,
+      );
+      expect(
+        queryClient.getQueryData<LibraryDetail>(["library", "library-1"])
+          ?.companionPackages,
+      ).toEqual(saved);
+    });
+
+    it("PUT dos complementares falhando avisa que a biblioteca foi salva e eles não, e não sai do formulário", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      vi.mocked(replaceLibraryCompanionPackages).mockRejectedValue(
+        new ReplaceLibraryCompanionPackagesError("Pacote repetido: \"pg\"."),
+      );
+      const user = userEvent.setup();
+      const { onSaved } = renderLinked();
+      await waitForSnippets();
+
+      await user.click(screen.getByRole("button", { name: "Remover pg" }));
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        'Biblioteca salva, mas os pacotes complementares não: Pacote repetido: "pg".',
+      );
+      expect(onSaved).not.toHaveBeenCalled();
+    });
+
+    it("arquivos e complementares são tentados de forma independente: cada falha vira uma linha", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      vi.mocked(replaceLibrarySnippets).mockRejectedValue(
+        new ReplaceLibrarySnippetsError("Falha nos arquivos"),
+      );
+      vi.mocked(replaceLibraryCompanionPackages).mockRejectedValue(
+        new ReplaceLibraryCompanionPackagesError("Falha nos pacotes"),
+      );
+      const user = userEvent.setup();
+      const { onSaved } = renderLinked();
+      await waitForSnippets();
+
+      await user.click(
+        screen.getByRole("button", { name: /adicionar arquivo/i }),
+      );
+      await user.type(titleInput(0), ".env");
+      await user.click(contentInput(0));
+      await user.paste("DB_URL=");
+      await user.click(screen.getByRole("button", { name: "Remover pg" }));
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toContain(
+        "Biblioteca salva, mas os arquivos de configuração não: Falha nos arquivos",
+      );
+      expect(alert.textContent).toContain(
+        "Biblioteca salva, mas os pacotes complementares não: Falha nos pacotes",
+      );
+      expect(replaceLibraryCompanionPackages).toHaveBeenCalled();
+      expect(onSaved).not.toHaveBeenCalled();
+    });
+
+    it("arquivos falhando não impedem o PUT dos complementares (e vice-versa)", async () => {
+      vi.mocked(updateLibrary).mockResolvedValue(library);
+      vi.mocked(replaceLibrarySnippets).mockRejectedValue(
+        new ReplaceLibrarySnippetsError("Falha nos arquivos"),
+      );
+      vi.mocked(replaceLibraryCompanionPackages).mockResolvedValue([
+        { packageName: "drizzle-kit", dev: true },
+      ]);
+      const user = userEvent.setup();
+      renderLinked();
+      await waitForSnippets();
+
+      await user.click(
+        screen.getByRole("button", { name: /adicionar arquivo/i }),
+      );
+      await user.type(titleInput(0), ".env");
+      await user.click(contentInput(0));
+      await user.paste("DB_URL=");
+      await user.click(screen.getByRole("button", { name: "Remover pg" }));
+      await user.click(screen.getByRole("button", { name: /salvar/i }));
+
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Biblioteca salva, mas os arquivos de configuração não: Falha nos arquivos",
+      );
+      expect(replaceLibraryCompanionPackages).toHaveBeenCalledWith(
+        "library-1",
+        [{ packageName: "drizzle-kit", dev: true }],
+      );
     });
   });
 

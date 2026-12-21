@@ -229,3 +229,98 @@ describe("NpmPackageSearch", () => {
     expect(input.getAttribute("aria-controls")).toBe(listbox.id);
   });
 });
+
+describe("NpmPackageSearch — uso fora do drawer de criação (pacotes complementares)", () => {
+  beforeEach(() => {
+    vi.mocked(searchNpmPackages).mockReset();
+    vi.mocked(searchNpmPackages).mockResolvedValue([
+      drizzleOrm,
+      drizzleKit,
+      drizzleSeed,
+    ]);
+  });
+
+  function renderStandalone(
+    props: Partial<Parameters<typeof NpmPackageSearch>[0]> = {},
+  ) {
+    const onSelect = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <NpmPackageSearch
+          label="Adicionar pacote do npm"
+          hint={null}
+          onSelect={onSelect}
+          {...props}
+        />
+      </QueryClientProvider>,
+    );
+    return {
+      onSelect,
+      input: screen.getByLabelText("Adicionar pacote do npm") as HTMLInputElement,
+    };
+  }
+
+  it("usa o rótulo informado e, com hint null, não mostra a dica do drawer de criação", () => {
+    renderStandalone();
+
+    expect(screen.queryByLabelText(/buscar no npm/i)).toBeNull();
+    expect(screen.queryByText(/já é criada vinculada ao npm/i)).toBeNull();
+    expect(screen.queryByText(/será vinculada ao npm/i)).toBeNull();
+  });
+
+  it("não oferece os pacotes de excludeNames", async () => {
+    const { input } = renderStandalone({
+      excludeNames: ["drizzle-orm", "drizzle-seed"],
+    });
+
+    fireEvent.change(input, { target: { value: "drizzle" } });
+
+    await screen.findByRole("option", { name: /drizzle-kit/ });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+
+  it("com todos os resultados excluídos, diz que não há outro pacote", async () => {
+    const { input } = renderStandalone({
+      excludeNames: ["drizzle-orm", "drizzle-kit", "drizzle-seed"],
+    });
+
+    fireEvent.change(input, { target: { value: "drizzle" } });
+
+    expect(
+      await screen.findByText("Nenhum pacote encontrado no npm."),
+    ).not.toBeNull();
+  });
+
+  it("clearOnSelect limpa a busca depois de escolher", async () => {
+    const { input, onSelect } = renderStandalone({ clearOnSelect: true });
+
+    fireEvent.change(input, { target: { value: "drizzle" } });
+    fireEvent.click(await screen.findByRole("option", { name: /drizzle-kit/ }));
+
+    expect(onSelect).toHaveBeenCalledWith(drizzleKit);
+    expect(input.value).toBe("");
+    await waitFor(() => {
+      expect(screen.queryByRole("listbox")).toBeNull();
+    });
+  });
+
+  it("mostra a mensagem de npm fora informada", async () => {
+    vi.mocked(searchNpmPackages).mockRejectedValue(
+      new SearchNpmPackagesError("npm fora"),
+    );
+    const { input } = renderStandalone({
+      unavailableMessage: "Não foi possível consultar o npm agora. Tente de novo.",
+    });
+
+    fireEvent.change(input, { target: { value: "drizzle" } });
+
+    expect(
+      await screen.findByText(
+        "Não foi possível consultar o npm agora. Tente de novo.",
+      ),
+    ).not.toBeNull();
+  });
+});

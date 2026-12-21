@@ -73,6 +73,7 @@ const library = {
   createdAt: "2026-09-03T00:00:00.000Z",
   updatedAt: "2026-09-03T00:00:00.000Z",
   package: null,
+  companionPackages: [],
 };
 
 const category = {
@@ -148,6 +149,7 @@ describe("LibraryDetailDrawer", () => {
         homepageUrl: null,
         repositoryUrl: null,
         checkedAt: null,
+        peerDependencies: null,
       },
     });
     vi.mocked(getLibraryProjects).mockResolvedValue([]);
@@ -181,6 +183,7 @@ describe("LibraryDetailDrawer", () => {
       homepageUrl: null,
       repositoryUrl: null,
       checkedAt: null,
+      peerDependencies: null,
     };
     const snippet =
       'import { drizzle } from "drizzle-orm/node-postgres";\n\nexport const db = drizzle(process.env.DATABASE_URL);';
@@ -214,6 +217,69 @@ describe("LibraryDetailDrawer", () => {
       );
 
       expect(await navigator.clipboard.readText()).toBe("npm i drizzle-orm");
+    });
+
+    it("com complementares, junta os de produção no npm i e os dev numa segunda linha npm i -D", async () => {
+      vi.mocked(getLibrary).mockResolvedValue({
+        ...library,
+        package: linkedPackage,
+        companionPackages: [
+          { packageName: "pg", dev: false },
+          { packageName: "drizzle-kit", dev: true },
+        ],
+      });
+      vi.mocked(getLibraryProjects).mockResolvedValue([]);
+      renderDrawer();
+
+      expect(await screen.findByText("npm i drizzle-orm pg")).not.toBeNull();
+      expect(screen.getByText("npm i -D drizzle-kit")).not.toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Copiar comando de instalação" }),
+      ).not.toBeNull();
+      expect(
+        screen.getByRole("button", {
+          name: "Copiar comando de instalação (dev)",
+        }),
+      ).not.toBeNull();
+    });
+
+    it("copiar a linha dev grava só o npm i -D", async () => {
+      const user = userEvent.setup();
+      vi.mocked(getLibrary).mockResolvedValue({
+        ...library,
+        package: linkedPackage,
+        companionPackages: [{ packageName: "drizzle-kit", dev: true }],
+      });
+      vi.mocked(getLibraryProjects).mockResolvedValue([]);
+      renderDrawer();
+
+      await user.click(
+        await screen.findByRole("button", {
+          name: "Copiar comando de instalação (dev)",
+        }),
+      );
+
+      expect(await navigator.clipboard.readText()).toBe(
+        "npm i -D drizzle-kit",
+      );
+    });
+
+    it("sem complementares dev, não mostra a linha npm i -D", async () => {
+      vi.mocked(getLibrary).mockResolvedValue({
+        ...library,
+        package: linkedPackage,
+        companionPackages: [{ packageName: "pg", dev: false }],
+      });
+      vi.mocked(getLibraryProjects).mockResolvedValue([]);
+      renderDrawer();
+
+      expect(await screen.findByText("npm i drizzle-orm pg")).not.toBeNull();
+      expect(screen.queryByText(/npm i -D/)).toBeNull();
+      expect(
+        screen.queryByRole("button", {
+          name: "Copiar comando de instalação (dev)",
+        }),
+      ).toBeNull();
     });
 
     it("sem vínculo npm, não mostra 'Instalação'", async () => {
