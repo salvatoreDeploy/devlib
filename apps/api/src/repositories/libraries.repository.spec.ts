@@ -350,6 +350,8 @@ describe("createLibrariesRepository", () => {
       homepageUrl: null,
       repositoryUrl: null,
       packageCheckedAt: null,
+      // os peers sugeridos também são metadado do pacote
+      peerDependencies: null,
     };
 
     // transação: apaga os complementares e limpa as colunas do pacote no

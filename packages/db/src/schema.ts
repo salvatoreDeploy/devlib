@@ -9,6 +9,7 @@ import {
   check,
   integer,
   boolean,
+  jsonb,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -94,6 +95,16 @@ export const categories = pgTable(
   ],
 );
 
+// peer do pacote vinculado, como o npm publica na versão `latest` (Sprint 6)
+// — sugestão de pacote complementar, nunca adicionado sozinho
+export type LibraryPeerDependency = {
+  packageName: string;
+  // faixa como publicada (ex: "^18 || ^19")
+  versionRange: string;
+  // peerDependenciesMeta[nome].optional === true
+  optional: boolean;
+};
+
 export const libraries = pgTable(
   "libraries",
   {
@@ -116,6 +127,10 @@ export const libraries = pgTable(
     homepageUrl: text("homepage_url"),
     repositoryUrl: text("repository_url"),
     packageCheckedAt: timestamp("package_checked_at", { withTimezone: true }),
+    // peers da versão `latest`, regravados junto com os outros metadados;
+    // null = nunca verificado (vinculado pela importação ou sem vínculo)
+    peerDependencies:
+      jsonb("peer_dependencies").$type<LibraryPeerDependency[]>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

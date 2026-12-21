@@ -3,6 +3,7 @@ import {
   libraries,
   libraryCompanionPackages,
   projectLibraries,
+  type LibraryPeerDependency,
 } from "@devlib/db";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
@@ -31,6 +32,7 @@ export type LibraryPackageColumns = {
   homepageUrl: string | null;
   repositoryUrl: string | null;
   packageCheckedAt: Date | null;
+  peerDependencies: LibraryPeerDependency[] | null;
 };
 
 export type LibraryDetailRecord = LibraryRecord & LibraryPackageColumns;
@@ -112,6 +114,7 @@ const UNLINKED: LibraryPackageColumns = {
   homepageUrl: null,
   repositoryUrl: null,
   packageCheckedAt: null,
+  peerDependencies: null,
 };
 
 export function createLibrariesRepository(db: DbClient): LibrariesRepository {

@@ -188,6 +188,7 @@ function linkOnly(packageName: string): LibraryPackageColumns {
     homepageUrl: null,
     repositoryUrl: null,
     packageCheckedAt: null,
+    peerDependencies: null,
   };
 }
 

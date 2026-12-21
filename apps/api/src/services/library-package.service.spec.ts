@@ -26,6 +26,7 @@ const unlinked = {
   homepageUrl: null,
   repositoryUrl: null,
   packageCheckedAt: null,
+  peerDependencies: null,
 };
 
 const library = {
@@ -46,6 +47,7 @@ const tailwindInfo: NpmPackageInfo = {
   license: "MIT",
   homepageUrl: "https://tailwindcss.com",
   repositoryUrl: "https://github.com/tailwindlabs/tailwindcss",
+  peerDependencies: [],
 };
 
 const linked = {
@@ -59,6 +61,7 @@ const linked = {
   homepageUrl: "https://tailwindcss.com",
   repositoryUrl: "https://github.com/tailwindlabs/tailwindcss",
   packageCheckedAt: new Date("2026-11-01T00:00:00Z"),
+  peerDependencies: [],
 };
 
 const companion = {
@@ -135,6 +138,23 @@ describe("linkLibraryPackage", () => {
     expect(repository.listLibraryCompanionPackages).toHaveBeenCalledWith(
       "library-1",
     );
+  });
+
+  it("grava os peers do npm junto com os metadados", async () => {
+    const repository = fakeRepository();
+    const peers = [
+      { packageName: "postcss", versionRange: "^8", optional: false },
+      { packageName: "@types/node", versionRange: "*", optional: true },
+    ];
+
+    await linkLibraryPackage(
+      repository,
+      fakeProvider({ ...tailwindInfo, peerDependencies: peers }),
+      { libraryId: "library-1", ecosystem: "npm", packageName: "tailwindcss" },
+    );
+
+    const [, data] = vi.mocked(repository.updateLibraryPackage).mock.calls[0];
+    expect(data.peerDependencies).toEqual(peers);
   });
 
   it("biblioteca inexistente: LibraryNotFoundError sem consultar o npm", async () => {
@@ -267,6 +287,27 @@ describe("refreshLibraryPackage", () => {
     expect(result.companionPackages).toEqual([companion]);
   });
 
+  it("regrava os peers com o que o npm devolve agora", async () => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue({
+        ...linked,
+        peerDependencies: [
+          { packageName: "antigo", versionRange: "*", optional: false },
+        ],
+      }),
+    });
+    const peers = [{ packageName: "postcss", versionRange: "^8", optional: false }];
+
+    await refreshLibraryPackage(
+      repository,
+      fakeProvider({ ...tailwindInfo, peerDependencies: peers }),
+      "library-1",
+    );
+
+    const [, data] = vi.mocked(repository.updateLibraryPackage).mock.calls[0];
+    expect(data.peerDependencies).toEqual(peers);
+  });
+
   it("sem vínculo: LibraryPackageNotLinkedError sem consultar o npm", async () => {
     const repository = fakeRepository();
     const provider = fakeProvider();
@@ -370,7 +411,30 @@ describe("toLibraryResponse", () => {
       homepageUrl: "https://tailwindcss.com",
       repositoryUrl: "https://github.com/tailwindlabs/tailwindcss",
       checkedAt: new Date("2026-11-01T00:00:00Z"),
+      peerDependencies: [],
     });
+  });
+
+  it("com vínculo: package.peerDependencies traz os peers guardados; null se nunca verificado", () => {
+    const peers = [
+      { packageName: "postcss", versionRange: "^8", optional: false },
+      { packageName: "@types/node", versionRange: "*", optional: true },
+    ];
+
+    expect(
+      toLibraryResponse({
+        ...linked,
+        peerDependencies: peers,
+        companionPackages: [],
+      }).package?.peerDependencies,
+    ).toEqual(peers);
+    expect(
+      toLibraryResponse({
+        ...linked,
+        peerDependencies: null,
+        companionPackages: [],
+      }).package?.peerDependencies,
+    ).toBeNull();
   });
 
   it("registro sem as colunas de pacote (ex: vindo de outra consulta) vira package null", () => {

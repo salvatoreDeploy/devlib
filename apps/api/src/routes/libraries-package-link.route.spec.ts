@@ -38,6 +38,7 @@ const unlinked = {
   homepageUrl: null,
   repositoryUrl: null,
   packageCheckedAt: null,
+  peerDependencies: null,
 };
 
 const library = {
@@ -67,6 +68,7 @@ const info: NpmPackageInfo = {
   license: "MIT",
   homepageUrl: null,
   repositoryUrl: null,
+  peerDependencies: [],
 };
 
 function fakeRepository(

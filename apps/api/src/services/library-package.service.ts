@@ -4,6 +4,7 @@ import type {
   LibraryRecord,
   LibrariesRepository as LibrariesDataRepository,
 } from "../repositories/libraries.repository";
+import type { LibraryPeerDependency } from "@devlib/db";
 import type { LibraryCompanionPackageRecord } from "../repositories/library-companion-packages.repository";
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from "../repositories/pg-errors";
 import type { NpmPackageInfo } from "../providers/npm.provider";
@@ -72,6 +73,7 @@ function packageColumns(
     homepageUrl: info.homepageUrl,
     repositoryUrl: info.repositoryUrl,
     packageCheckedAt: new Date(),
+    peerDependencies: info.peerDependencies,
   };
 }
 
@@ -219,6 +221,8 @@ export type LibraryPackageResponse = {
   homepageUrl: string | null;
   repositoryUrl: string | null;
   checkedAt: Date | null;
+  // peers sugeridos do npm; null = nunca verificado
+  peerDependencies: LibraryPeerDependency[] | null;
 };
 
 export type LibraryCompanionPackageResponse = {
@@ -250,6 +254,7 @@ export function toLibraryResponse(
     homepageUrl,
     repositoryUrl,
     packageCheckedAt,
+    peerDependencies,
     ...library
   } = record;
 
@@ -267,6 +272,7 @@ export function toLibraryResponse(
             homepageUrl: homepageUrl ?? null,
             repositoryUrl: repositoryUrl ?? null,
             checkedAt: packageCheckedAt ?? null,
+            peerDependencies: peerDependencies ?? null,
           }
         : null,
     companionPackages: companionPackages.map(({ packageName, dev }) => ({

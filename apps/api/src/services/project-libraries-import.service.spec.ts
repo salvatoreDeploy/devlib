@@ -28,6 +28,7 @@ const unlinked = {
   homepageUrl: null,
   repositoryUrl: null,
   packageCheckedAt: null,
+  peerDependencies: null,
 };
 
 function catalogLibrary(id: string, name: string) {

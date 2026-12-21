@@ -38,6 +38,7 @@ const unlinkedLibrary = {
   homepageUrl: null,
   repositoryUrl: null,
   packageCheckedAt: null,
+  peerDependencies: null,
 };
 
 const linkedLibrary = {

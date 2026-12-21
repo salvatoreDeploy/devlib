@@ -44,6 +44,7 @@ function detail(name: string, packageName = name) {
     homepageUrl: null,
     repositoryUrl: null,
     packageCheckedAt: null,
+    peerDependencies: null,
   };
 }
 
@@ -56,6 +57,7 @@ function info(name: string, latestVersion = "1.0.0"): NpmPackageInfo {
     license: null,
     homepageUrl: null,
     repositoryUrl: null,
+    peerDependencies: [],
   };
 }
 

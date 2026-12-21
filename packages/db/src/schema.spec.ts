@@ -266,6 +266,14 @@ describe("libraries", () => {
       }
     });
 
+    it("peer_dependencies é jsonb opcional (null = nunca verificado; peers sugeridos do npm)", () => {
+      const columns = getTableColumns(libraries);
+
+      expect(columns.peerDependencies.name).toBe("peer_dependencies");
+      expect(columns.peerDependencies.getSQLType()).toBe("jsonb");
+      expect(columns.peerDependencies.notNull).toBe(false);
+    });
+
     it("um mesmo pacote só pode estar vinculado a uma biblioteca (índice único parcial ecosystem + package_name)", () => {
       const { indexes } = getTableConfig(libraries);
 
