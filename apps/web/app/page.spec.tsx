@@ -128,6 +128,7 @@ const facets = {
   ],
   hasUncategorized: true,
   tags: [{ id: "t-ui", name: "ui" }],
+  statusCounts: { up_to_date: 21, outdated: 5, deprecated: 0 },
 };
 
 function renderHome() {
@@ -644,6 +645,82 @@ describe("Home page", () => {
           page: 1,
         });
       });
+    });
+
+    it("clicar num card de status filtra a tabela, volta pra página 1 e mantém os outros filtros; clicar de novo limpa", async () => {
+      const user = userEvent.setup();
+      login();
+      navigation.setQuery("usage=used&page=2");
+      vi.mocked(getLibrariesCatalog).mockResolvedValue(
+        catalogPage(twelve, { total: 23, page: 2 }),
+      );
+      renderHome();
+
+      await user.click(
+        await screen.findByRole("button", { name: "Desatualizadas: 5" }),
+      );
+
+      expect(replaceMock).toHaveBeenLastCalledWith(
+        "/?usage=used&status=outdated",
+        { scroll: false },
+      );
+      await waitFor(() => {
+        expect(getLibrariesCatalog).toHaveBeenLastCalledWith({
+          usage: "used",
+          status: "outdated",
+          page: 1,
+        });
+      });
+      // card e pílula refletem o mesmo estado
+      expect(
+        screen.getByRole("button", { name: "Status: Desatualizadas" }),
+      ).not.toBeNull();
+
+      await user.click(
+        screen.getByRole("button", { name: "Desatualizadas: 5" }),
+      );
+      expect(replaceMock).toHaveBeenLastCalledWith("/?usage=used", {
+        scroll: false,
+      });
+    });
+
+    it("se as facetas falham, os cards não aparecem e a tabela continua", async () => {
+      login();
+      vi.mocked(getCatalogFacets).mockRejectedValue(new Error("falhou"));
+      vi.mocked(getLibrariesCatalog).mockResolvedValue(catalogPage(twelve));
+      renderHome();
+
+      expect(await screen.findByText("lib-01")).not.toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /^desatualizadas/i }),
+      ).toBeNull();
+    });
+
+    it("excluir um projeto atualiza as contagens (o status vem do uso nos projetos)", async () => {
+      const user = userEvent.setup();
+      login();
+      vi.mocked(getProjectsOverview)
+        .mockResolvedValueOnce([projectA])
+        .mockResolvedValue([]);
+      vi.mocked(deleteProject).mockResolvedValue(undefined);
+      vi.mocked(getLibrariesCatalog).mockResolvedValue(catalogPage(twelve));
+      renderHome();
+      await screen.findByRole("button", { name: "Desatualizadas: 5" });
+      vi.mocked(getCatalogFacets).mockResolvedValue({
+        ...facets,
+        statusCounts: { up_to_date: 21, outdated: 4, deprecated: 0 },
+      });
+
+      await user.click(screen.getByRole("button", { name: "···" }));
+      await user.click(screen.getByRole("menuitem", { name: /excluir/i }));
+      const dialog = await screen.findByRole("alertdialog");
+      await user.click(
+        within(dialog).getByRole("button", { name: /^excluir$/i }),
+      );
+
+      expect(
+        await screen.findByRole("button", { name: "Desatualizadas: 4" }),
+      ).not.toBeNull();
     });
 
     it("com filtro e nenhum resultado mostra o estado vazio de filtro e 'Limpar filtros' volta pra '/'", async () => {

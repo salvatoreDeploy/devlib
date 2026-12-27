@@ -219,9 +219,9 @@ Fica para depois do MVP (v1.1+):
   - [x] `packages/db` + API: tabela `library_companion_packages` (`library_id` com cascade, `package_name`, `dev`, `position`) + migration; `GET /libraries/:id` devolve `companionPackages`; `PUT /libraries/:id/companion-packages` substitui a lista (até 20, nome npm válido, sem repetir o pacote vinculado), com zod
   - [x] API: provider npm lê `peerDependencies` (+ `peerDependenciesMeta.optional`) da versão `latest` no vínculo e na verificação; guardadas na biblioteca e devolvidas no detalhe como sugestões (opcionais marcados)
   - [x] Web: "Instalação" agrupa `npm i <pacote> <complementares>` e `npm i -D <complementares dev>`, cada linha com copiar; modo edição ganha a lista (busca no npm pra adicionar, marcador "dev", remover) e oferece os peers sugeridos com um clique; desenhado antes no `.pen`
-- [ ] Resumo e filtro por status na Home (api + web)
+- [x] Resumo e filtro por status na Home (api + web)
   - [x] API: `GET /libraries/catalog` aceita filtro `status` e as facetas devolvem as contagens por status
-  - [ ] Web: cards de resumo (Atualizadas/Desatualizadas/Depreciadas) e filtro de status na seção "Bibliotecas" da Home, como no `.pen`
+  - [x] Web: cards de resumo (Atualizadas/Desatualizadas/Depreciadas) e filtro de status na seção "Bibliotecas" da Home, como no `.pen`
 - [ ] Provider PyPI (consulta por nome exato) (api + web)
   > A API JSON do PyPI só consulta por nome exato (a busca XML-RPC foi desligada) — sem busca/autopreenchimento por termo; decidir antes da primeira subtask se o import de `requirements.txt` entra aqui.
   - [ ] API: provider PyPI (`pypi.org/pypi/<nome>/json`) e `ecosystem: "pypi"` aceito no vínculo/verificação

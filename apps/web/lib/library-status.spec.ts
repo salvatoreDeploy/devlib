@@ -4,6 +4,7 @@ import {
   projectLibraryStatusTooltip,
   refreshReportMessages,
   statusLabel,
+  statusPluralLabel,
 } from "./library-status";
 import type { RefreshProjectLibrariesReport } from "./api/projects";
 
@@ -14,6 +15,16 @@ describe("statusLabel", () => {
     ["deprecated", "Depreciada"],
   ] as const)("%s → %s", (status, label) => {
     expect(statusLabel(status)).toBe(label);
+  });
+});
+
+describe("statusPluralLabel", () => {
+  it.each([
+    ["up_to_date", "Atualizadas"],
+    ["outdated", "Desatualizadas"],
+    ["deprecated", "Depreciadas"],
+  ] as const)("%s → %s", (status, label) => {
+    expect(statusPluralLabel(status)).toBe(label);
   });
 });
 

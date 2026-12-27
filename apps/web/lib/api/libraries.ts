@@ -101,6 +101,8 @@ export type LibrariesCatalogParams = {
   // UUID ou "none"
   categoryId?: string;
   usage?: CatalogUsage;
+  // pior status entre os projetos do usuário
+  status?: LibraryStatus;
   tagId?: string;
   page?: number;
 };
@@ -112,10 +114,14 @@ export type CatalogFacetCategory = {
   projectName: string | null;
 };
 
+export type StatusCounts = Record<LibraryStatus, number>;
+
 export type CatalogFacets = {
   categories: CatalogFacetCategory[];
   hasUncategorized: boolean;
   tags: { id: string; name: string }[];
+  // bibliotecas do usuário por pior status (as sem status ficam de fora)
+  statusCounts: StatusCounts;
 };
 
 export class CreateLibraryError extends Error {}
@@ -242,7 +248,14 @@ export async function getLibrariesCatalog(
   params: LibrariesCatalogParams,
 ): Promise<LibrariesCatalogPage> {
   const query = new URLSearchParams();
-  for (const key of ["q", "categoryId", "usage", "tagId", "page"] as const) {
+  for (const key of [
+    "q",
+    "categoryId",
+    "usage",
+    "status",
+    "tagId",
+    "page",
+  ] as const) {
     const value = params[key];
     if (value !== undefined && value !== "") {
       query.set(key, String(value));

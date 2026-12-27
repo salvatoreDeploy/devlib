@@ -14,6 +14,13 @@ const LABELS: Record<LibraryStatus, string> = {
   deprecated: "Depreciada",
 };
 
+// ordem dos cards de resumo e do filtro da Home
+export const LIBRARY_STATUSES: readonly LibraryStatus[] = [
+  "up_to_date",
+  "outdated",
+  "deprecated",
+];
+
 const DEPRECATED = "Pacote depreciado no npm";
 
 const REASONS: Record<RefreshFailureReason, string> = {
@@ -25,6 +32,10 @@ const REASONS: Record<RefreshFailureReason, string> = {
 
 export function statusLabel(status: LibraryStatus): string {
   return LABELS[status];
+}
+
+export function statusPluralLabel(status: LibraryStatus): string {
+  return `${LABELS[status]}s`;
 }
 
 function latest(latestVersion: string | null): string | null {
