@@ -106,7 +106,7 @@ Fica para depois do MVP (v1.1+):
 
 ## Sprint 4 — Refatoração Front-end com Design System e Refatoração do Back-end
 
-> Fonte: `devlib_design.pen`, que passa a ser a fonte da verdade de `docs/FRONTEND.md` (substitui o pacote HTML hi-fi de 2026-09-02 — ver `docs/DECISIONS.md`). Reverte a decisão de manter `/projects/new` como página cheia em vez de drawer (`docs/FRONTEND.md`, decisão de 2026-09-02) — os fluxos de criação/detalhe voltam a ser drawers, como no design original. Fora de escopo: abas "Métricas" e "Developers" (permanecem desabilitadas, tratadas nas Sprints 7 e 8), telas públicas "Presentation" e "Blog" (Sprint 9), campos de organização/plano/função/membros/billing (multiusuário é pós-MVP), busca de pacote npm/PyPI no drawer de biblioteca (Sprint 6), associação biblioteca↔projeto no drawer de detalhe (Sprint 5) e a seção "Preferências" do perfil (sem dado real por trás ainda).
+> Fonte: `devlib_design.pen`, que passa a ser a fonte da verdade de `docs/FRONTEND.md` (substitui o pacote HTML hi-fi de 2026-09-02 — ver `docs/DECISIONS.md`). Reverte a decisão de manter `/projects/new` como página cheia em vez de drawer (`docs/FRONTEND.md`, decisão de 2026-09-02) — os fluxos de criação/detalhe voltam a ser drawers, como no design original. Fora de escopo: abas "Métricas" e "Developers" (permanecem desabilitadas, tratadas nas Sprints 9 e 8), telas públicas "Presentation" e "Blog" (Sprint 7), campos de organização/plano/função/membros/billing (multiusuário é pós-MVP), busca de pacote npm/PyPI no drawer de biblioteca (Sprint 6), associação biblioteca↔projeto no drawer de detalhe (Sprint 5) e a seção "Preferências" do perfil (sem dado real por trás ainda).
 
 - [x] `.pen` vira fonte da verdade do design system
   - [x] Doc: nova entrada em `docs/DECISIONS.md` (supersede a de 2026-09-02) — `.pen` como fonte da verdade, reversão da decisão página-vs-drawer
@@ -223,15 +223,26 @@ Fica para depois do MVP (v1.1+):
   - [x] API: `GET /libraries/catalog` aceita filtro `status` e as facetas devolvem as contagens por status
   - [x] Web: cards de resumo (Atualizadas/Desatualizadas/Depreciadas) e filtro de status na seção "Bibliotecas" da Home, como no `.pen`
 - [ ] Provider PyPI (consulta por nome exato) (api + web)
-  > A API JSON do PyPI só consulta por nome exato (a busca XML-RPC foi desligada) — sem busca/autopreenchimento por termo; decidir antes da primeira subtask se o import de `requirements.txt` entra aqui.
+  > A API JSON do PyPI só consulta por nome exato (a busca XML-RPC foi desligada) — sem busca/autopreenchimento por termo. O import de `requirements.txt` fica fora: é a task seguinte.
   - [ ] API: provider PyPI (`pypi.org/pypi/<nome>/json`) e `ecosystem: "pypi"` aceito no vínculo/verificação
+  - [ ] API: status por associação entende versões do Python (`==4.2.1`, `~=4.2`, `>=4.2,<5`, `5.2`) em bibliotecas PyPI, com a mesma regra por major
   - [ ] Web: "Vincular" e "Instalação" (`pip install <pacote>`) com PyPI
+- [ ] Importar bibliotecas de um `requirements.txt` para o projeto (api + web)
+  > Depende do "Provider PyPI". Mesmo fluxo do `package.json`: parse no web, prévia via `dryRun`, vínculo sem buscar metadados. O `name` é único no catálogo e o mesmo nome pode existir nos dois ecossistemas (ex: `redis`): a importação procura primeiro pelo pacote vinculado; se o nome já é de uma biblioteca de outro ecossistema, cria `<nome> (PyPI)`. Fora de escopo: `pyproject.toml`, `Pipfile`, lockfiles, seguir `-r outro.txt`, instalar de URL/git/caminho local, guardar extras e marcadores de ambiente.
+  - [ ] API: `POST /projects/:id/libraries/import` aceita `ecosystem` (`npm` por padrão, ou `pypi`), com a regra de nome repetido entre ecossistemas no `dryRun` e na gravação
+  - [ ] Web: parser de `requirements.txt` (nome + versão; ignora comentários, extras e marcadores; lista as linhas não suportadas em vez de falhar), puro e coberto por spec
+  - [ ] Web: drawer de importação aceita `requirements.txt` além do `package.json` (arquivo ou texto colado); desenhado antes no `.pen`
 
-## Sprint 7 — Métricas (pós-MVP)
+## Sprint 7 — Landing pública e Blog (pós-MVP)
 
-- [ ] Query agregada: bibliotecas mais usadas
-- [ ] Query agregada: distribuição por categoria
-- [ ] Tela de dashboard de métricas
+> Adicionado em 2026-09-08 a partir das telas "Presentation" e "Public Blog" do `devlib_design.pen` — páginas públicas (sem autenticação), fora do escopo do MVP atual. Duas decisões em aberto antes de implementar a primeira subtask: (1) hoje `/` é o hub autenticado (Home) — decidir a rota real da landing pública sem colidir com ela; (2) fonte de conteúdo do blog (devemos contruir um CMS integrado a nosso sistema, markdown no repo, tabela no banco).
+
+- [ ] Decidir rota da landing pública e fonte de conteúdo do blog — antes de implementar
+- [ ] Landing page pública (web)
+  - [ ] Web: tela pública (Presentation Screen) — hero, cards de features, sem sessão
+  - [ ] Web: header/nav públicos (sem ProfileButton)
+- [ ] Blog público (api + web)
+  - [ ] Web: tela de listagem do blog (Public Blog Screen)
 
 ## Sprint 8 — API pública / Developers (pós-MVP)
 
@@ -241,16 +252,11 @@ Fica para depois do MVP (v1.1+):
 - [ ] Rota `GET /v1/projects/:id/libraries` autenticada por chave de API (Bearer), somente leitura
 - [ ] Tela "Developers" no projeto: gerar/exibir/revogar chave de API, exemplo de `curl`
 
-## Sprint 9 — Landing pública e Blog (pós-MVP)
+## Sprint 9 — Métricas (pós-MVP)
 
-> Adicionado em 2026-09-08 a partir das telas "Presentation" e "Public Blog" do `devlib_design.pen` — páginas públicas (sem autenticação), fora do escopo do MVP atual. Duas decisões em aberto antes de implementar a primeira subtask: (1) hoje `/` é o hub autenticado (Home) — decidir a rota real da landing pública sem colidir com ela; (2) fonte de conteúdo do blog (CMS externo, markdown no repo, tabela no banco).
-
-- [ ] Decidir rota da landing pública e fonte de conteúdo do blog — antes de implementar
-- [ ] Landing page pública (web)
-  - [ ] Web: tela pública (Presentation Screen) — hero, cards de features, sem sessão
-  - [ ] Web: header/nav públicos (sem ProfileButton)
-- [ ] Blog público (api + web)
-  - [ ] Web: tela de listagem do blog (Public Blog Screen)
+- [ ] Query agregada: bibliotecas mais usadas
+- [ ] Query agregada: distribuição por categoria
+- [ ] Tela de dashboard de métricas
 
 ---
 
