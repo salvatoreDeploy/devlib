@@ -106,7 +106,7 @@ Fica para depois do MVP (v1.1+):
 
 ## Sprint 4 — Refatoração Front-end com Design System e Refatoração do Back-end
 
-> Fonte: `devlib_design.pen`, que passa a ser a fonte da verdade de `docs/FRONTEND.md` (substitui o pacote HTML hi-fi de 2026-09-02 — ver `docs/DECISIONS.md`). Reverte a decisão de manter `/projects/new` como página cheia em vez de drawer (`docs/FRONTEND.md`, decisão de 2026-09-02) — os fluxos de criação/detalhe voltam a ser drawers, como no design original. Fora de escopo: abas "Métricas" e "Developers" (permanecem desabilitadas, tratadas nas Sprints 9 e 8), telas públicas "Presentation" e "Blog" (Sprint 7), campos de organização/plano/função/membros/billing (multiusuário é pós-MVP), busca de pacote npm/PyPI no drawer de biblioteca (Sprint 6), associação biblioteca↔projeto no drawer de detalhe (Sprint 5) e a seção "Preferências" do perfil (sem dado real por trás ainda).
+> Fonte: `devlib_design.pen`, que passa a ser a fonte da verdade de `docs/FRONTEND.md` (substitui o pacote HTML hi-fi de 2026-09-02 — ver `docs/DECISIONS.md`). Reverte a decisão de manter `/projects/new` como página cheia em vez de drawer (`docs/FRONTEND.md`, decisão de 2026-09-02) — os fluxos de criação/detalhe voltam a ser drawers, como no design original. Fora de escopo: abas "Métricas" e "Developers" (permanecem desabilitadas, tratadas nas Sprints 8 e 9), telas públicas "Presentation" e "Blog" (Sprint 7), campos de organização/plano/função/membros/billing (multiusuário é pós-MVP), busca de pacote npm/PyPI no drawer de biblioteca (Sprint 6), associação biblioteca↔projeto no drawer de detalhe (Sprint 5) e a seção "Preferências" do perfil (sem dado real por trás ainda).
 
 - [x] `.pen` vira fonte da verdade do design system
   - [x] Doc: nova entrada em `docs/DECISIONS.md` (supersede a de 2026-09-02) — `.pen` como fonte da verdade, reversão da decisão página-vs-drawer
@@ -244,19 +244,19 @@ Fica para depois do MVP (v1.1+):
 - [ ] Blog público (api + web)
   - [ ] Web: tela de listagem do blog (Public Blog Screen)
 
-## Sprint 8 — API pública / Developers (pós-MVP)
+## Sprint 8 — Métricas (pós-MVP)
+
+- [ ] Query agregada: bibliotecas mais usadas
+- [ ] Query agregada: distribuição por categoria
+- [ ] Tela de dashboard de métricas
+
+## Sprint 9 — API pública / Developers (pós-MVP)
 
 > Adicionado em 2026-09-02 a partir da tela "Developers" do pacote de design hi-fi — não estava em nenhuma sprint antes disso. Exige um mecanismo de autenticação novo (chave de API), separado do JWT de sessão usado por `apps/web` — decidir o desenho antes de implementar a primeira subtask.
 
 - [ ] Decidir mecanismo de chave de API (formato, revogação, escopo por projeto) — antes de implementar
 - [ ] Rota `GET /v1/projects/:id/libraries` autenticada por chave de API (Bearer), somente leitura
 - [ ] Tela "Developers" no projeto: gerar/exibir/revogar chave de API, exemplo de `curl`
-
-## Sprint 9 — Métricas (pós-MVP)
-
-- [ ] Query agregada: bibliotecas mais usadas
-- [ ] Query agregada: distribuição por categoria
-- [ ] Tela de dashboard de métricas
 
 ---
 
