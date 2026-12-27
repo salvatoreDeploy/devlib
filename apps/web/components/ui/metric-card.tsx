@@ -3,7 +3,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 // Metric Card (docs/FRONTEND.md) — sem consumidor ainda, ganha um no
-// dashboard de métricas (Sprint 9 do BACKLOG.md).
+// dashboard de métricas (Sprint 8 do BACKLOG.md).
 export type MetricCardProps = React.ComponentProps<"div"> & {
   label: string;
   value: string | number;
