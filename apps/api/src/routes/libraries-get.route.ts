@@ -18,7 +18,7 @@ const libraryParamsSchema = z.object({
 
 const packageResponseSchema = z
   .object({
-    ecosystem: z.string().describe("Ecossistema do pacote (`npm`)."),
+    ecosystem: z.string().describe("Ecossistema do pacote (`npm` ou `pypi`)."),
     name: z
       .string()
       .describe("Nome do pacote no registry (ex: `tailwindcss`)."),
@@ -30,7 +30,7 @@ const packageResponseSchema = z
       .string()
       .nullable()
       .describe(
-        "Mensagem de deprecated do npm, ou null se não está depreciado.",
+        "Mensagem de deprecated do npm (no PyPI, projeto marcado como inativo), ou null se não está depreciado.",
       ),
     description: z.string().nullable().describe("Descrição do pacote."),
     license: z.string().nullable().describe("Licença (ex: `MIT`)."),
@@ -54,7 +54,7 @@ const packageResponseSchema = z
       )
       .nullable()
       .describe(
-        "peerDependencies da versão mais recente na última verificação — sugestões de pacotes complementares (lista crua, sem tirar os que já são complementares). null = nunca verificado.",
+        "peerDependencies da versão mais recente na última verificação — sugestões de pacotes complementares (lista crua, sem tirar os que já são complementares). Sempre vazia no PyPI. null = nunca verificado.",
       ),
   })
   .nullable()

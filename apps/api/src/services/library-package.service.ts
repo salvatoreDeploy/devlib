@@ -7,14 +7,19 @@ import type {
 import type { LibraryPeerDependency } from "@devlib/db";
 import type { LibraryCompanionPackageRecord } from "../repositories/library-companion-packages.repository";
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from "../repositories/pg-errors";
-import type { NpmPackageInfo } from "../providers/npm.provider";
+import type {
+  Ecosystem,
+  PackageInfo,
+  PackageProviders,
+} from "../providers/package-registry";
+import { normalizePypiPackageName } from "../providers/pypi.provider";
 import { LibraryNotFoundError } from "./libraries.service";
 
 export { LibraryNotFoundError };
 
 // Vínculo de uma biblioteca do catálogo com o pacote no registry e seus
 // metadados guardados (Sprint 6). O registry só é acessado pelo provider
-// injetado — o service nunca chama o npm direto.
+// do ecossistema, injetado — o service nunca chama o npm ou o PyPI direto.
 
 // o que a verificação em lote do projeto usa (sem complementares)
 export type LibraryPackageRecordRepository = Pick<
@@ -33,10 +38,6 @@ export type LibraryPackageRepository = LibraryPackageRecordRepository &
 // detalhe (o web grava direto no cache dele), então trazem os complementares
 export type LibraryDetailWithCompanionPackages = LibraryDetailRecord & {
   companionPackages: LibraryCompanionPackageRecord[];
-};
-
-export type PackageProvider = {
-  getPackage(name: string): Promise<NpmPackageInfo>;
 };
 
 export class LibraryPackageAlreadyLinkedError extends Error {
@@ -61,7 +62,7 @@ export class LibraryPackageNotLinkedError extends Error {
 
 function packageColumns(
   ecosystem: string,
-  info: NpmPackageInfo,
+  info: PackageInfo,
 ): LibraryPackageColumns {
   return {
     ecosystem,
@@ -102,13 +103,11 @@ async function save(
   repository: LibraryPackageRecordRepository,
   id: string,
   data: LibraryPackageColumns,
-  touchUpdatedAt: boolean,
+  options: { touchUpdatedAt: boolean; clearCompanionPackages?: boolean },
 ): Promise<LibraryDetailRecord> {
   let updated: LibraryDetailRecord | undefined;
   try {
-    updated = await repository.updateLibraryPackage(id, data, {
-      touchUpdatedAt,
-    });
+    updated = await repository.updateLibraryPackage(id, data, options);
   } catch (error) {
     // corrida: outra requisição vinculou o mesmo pacote entre a checagem e o
     // update — o índice único (ecosystem, package_name) barra
@@ -126,16 +125,21 @@ async function save(
 
 export type LinkLibraryPackageInput = {
   libraryId: string;
-  ecosystem: "npm";
+  ecosystem: Ecosystem;
   packageName: string;
 };
 
 export async function linkLibraryPackage(
   repository: LibraryPackageRepository,
-  provider: PackageProvider,
-  { libraryId, ecosystem, packageName }: LinkLibraryPackageInput,
+  providers: PackageProviders,
+  { libraryId, ecosystem, packageName: informedName }: LinkLibraryPackageInput,
 ): Promise<LibraryDetailWithCompanionPackages> {
-  await requireLibrary(repository, libraryId);
+  const current = await requireLibrary(repository, libraryId);
+  // no PyPI grafias diferentes são o mesmo pacote; o banco guarda a normalizada
+  const packageName =
+    ecosystem === "pypi"
+      ? normalizePypiPackageName(informedName)
+      : informedName;
 
   // checa o conflito antes de ir à rede
   const owner = await repository.findLibraryByPackage(ecosystem, packageName);
@@ -145,13 +149,18 @@ export async function linkLibraryPackage(
 
   // erros do provider (nome inválido, não encontrado, indisponível) sobem
   // pra rota mapear — nada é gravado
-  const info = await provider.getPackage(packageName);
+  const info = await providers[ecosystem].getPackage(informedName);
 
   const library = await save(
     repository,
     libraryId,
     packageColumns(ecosystem, info),
-    true,
+    {
+      touchUpdatedAt: true,
+      // complementares são nomes do npm: não servem pro outro ecossistema
+      ...(current.ecosystem &&
+        current.ecosystem !== ecosystem && { clearCompanionPackages: true }),
+    },
   );
   return withCompanionPackages(repository, library);
 }
@@ -161,7 +170,7 @@ export async function linkLibraryPackage(
 // precisa dos complementares e evitaria uma consulta a mais por biblioteca
 export async function refreshLibraryPackageRecord(
   repository: LibraryPackageRecordRepository,
-  provider: PackageProvider,
+  providers: PackageProviders,
   libraryId: string,
 ): Promise<LibraryDetailRecord> {
   const library = await requireLibrary(repository, libraryId);
@@ -170,25 +179,27 @@ export async function refreshLibraryPackageRecord(
     throw new LibraryPackageNotLinkedError();
   }
 
+  // o CHECK do schema só aceita os ecossistemas com provider
+  const provider = providers[library.ecosystem as Ecosystem];
   const info = await provider.getPackage(library.packageName);
 
   return save(
     repository,
     libraryId,
     packageColumns(library.ecosystem, info),
-    false,
+    { touchUpdatedAt: false },
   );
 }
 
 // verificação individual (POST /libraries/:id/package/refresh)
 export async function refreshLibraryPackage(
   repository: LibraryPackageRepository,
-  provider: PackageProvider,
+  providers: PackageProviders,
   libraryId: string,
 ): Promise<LibraryDetailWithCompanionPackages> {
   const refreshed = await refreshLibraryPackageRecord(
     repository,
-    provider,
+    providers,
     libraryId,
   );
   return withCompanionPackages(repository, refreshed);

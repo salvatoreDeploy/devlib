@@ -4,16 +4,16 @@ import type {
 } from "../repositories/libraries.repository";
 import type { ProjectRecord } from "../repositories/projects.repository";
 import {
-  InvalidNpmPackageNameError,
-  NpmPackageNotFoundError,
-  NpmRegistryUnavailableError,
-} from "../providers/npm.provider";
+  InvalidPackageNameError,
+  PackageNotFoundError,
+  RegistryUnavailableError,
+  type PackageProviders,
+} from "../providers/package-registry";
 import {
   LibraryNotFoundError,
   LibraryPackageNotLinkedError,
   refreshLibraryPackageRecord,
   type LibraryPackageRecordRepository,
-  type PackageProvider,
 } from "./library-package.service";
 import { ProjectNotFoundError } from "./projects.service";
 
@@ -21,7 +21,7 @@ export { ProjectNotFoundError };
 
 // Verificação em lote das libs vinculadas de um projeto: cada lib passa pelo
 // mesmo núcleo (refreshLibraryPackageRecord) da verificação individual, com no máximo
-// REFRESH_CONCURRENCY consultas ao npm ao mesmo tempo.
+// REFRESH_CONCURRENCY consultas aos registries ao mesmo tempo.
 
 export const REFRESH_CONCURRENCY = 5;
 
@@ -56,9 +56,9 @@ export type RefreshProjectLibrariesInput = {
 
 // erros esperados por lib → motivo no relatório; o resto sobe (500)
 function failureReason(error: unknown): RefreshFailureReason | undefined {
-  if (error instanceof NpmPackageNotFoundError) return "notFound";
-  if (error instanceof NpmRegistryUnavailableError) return "unavailable";
-  if (error instanceof InvalidNpmPackageNameError) return "invalidName";
+  if (error instanceof PackageNotFoundError) return "notFound";
+  if (error instanceof RegistryUnavailableError) return "unavailable";
+  if (error instanceof InvalidPackageNameError) return "invalidName";
   // desvinculada ou excluída entre a listagem e a verificação
   if (
     error instanceof LibraryNotFoundError ||
@@ -87,7 +87,7 @@ function failed(
 
 export async function refreshProjectLibraries(
   repository: ProjectLibrariesRefreshRepository,
-  provider: PackageProvider,
+  providers: PackageProviders,
   { userId, projectId }: RefreshProjectLibrariesInput,
 ): Promise<RefreshReport> {
   const project = await repository.findProjectById(projectId);
@@ -99,26 +99,24 @@ export async function refreshProjectLibraries(
   const linked = await repository.findLinkedLibrariesByProjectId(projectId);
   const items: RefreshReportItem[] = new Array(linked.length);
   let next = 0;
-  // npm fora: as libs ainda não iniciadas falham sem ir à rede (as já em
-  // andamento terminam e, se deram certo, ficam gravadas)
-  let registryDown = false;
+  // registry fora: as libs dele ainda não iniciadas falham sem ir à rede (as
+  // já em andamento terminam e, se deram certo, ficam gravadas). Por
+  // ecossistema: o PyPI fora não impede verificar as do npm
+  const unavailableMessages = new Map<string, string>();
 
   async function verify(index: number) {
     const library = linked[index];
 
-    if (registryDown) {
-      items[index] = failed(
-        library,
-        "unavailable",
-        new NpmRegistryUnavailableError().message,
-      );
+    const unavailable = unavailableMessages.get(library.ecosystem);
+    if (unavailable) {
+      items[index] = failed(library, "unavailable", unavailable);
       return;
     }
 
     try {
       const updated = await refreshLibraryPackageRecord(
         repository,
-        provider,
+        providers,
         library.id,
       );
       items[index] = {
@@ -135,10 +133,11 @@ export async function refreshProjectLibraries(
       if (!reason) {
         throw error;
       }
+      const { message } = error as Error;
       if (reason === "unavailable") {
-        registryDown = true;
+        unavailableMessages.set(library.ecosystem, message);
       }
-      items[index] = failed(library, reason, (error as Error).message);
+      items[index] = failed(library, reason, message);
     }
   }
 
