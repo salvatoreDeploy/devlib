@@ -19,6 +19,7 @@ const facets: CatalogFacets = {
     { id: "t-auth", name: "auth" },
     { id: "t-ui", name: "ui" },
   ],
+  statusCounts: { up_to_date: 2, outdated: 1, deprecated: 0 },
 };
 
 function renderToolbar(
@@ -157,6 +158,41 @@ describe("HomeLibrariesToolbar", () => {
     expect(
       screen.getByRole("button", { name: "Usadas nos meus projetos" }),
     ).not.toBeNull();
+  });
+
+  it("Status: todos, atualizadas, desatualizadas, depreciadas", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderToolbar();
+
+    await user.click(screen.getByRole("button", { name: /^status$/i }));
+    const items = await screen.findAllByRole("menuitemradio");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Todos os status",
+      "Atualizadas",
+      "Desatualizadas",
+      "Depreciadas",
+    ]);
+
+    await user.click(
+      screen.getByRole("menuitemradio", { name: "Desatualizadas" }),
+    );
+    expect(onChange).toHaveBeenCalledWith({ status: "outdated" });
+  });
+
+  it("Status ativo aparece no botão, e 'Todos os status' limpa só ele", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderToolbar({
+      ...DEFAULT_HOME_FILTERS,
+      status: "deprecated",
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: "Status: Depreciadas" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: "Todos os status" }),
+    );
+    expect(onChange).toHaveBeenCalledWith({ status: null });
   });
 
   it("Tag: lista as tags das facetas e mostra a escolhida", async () => {

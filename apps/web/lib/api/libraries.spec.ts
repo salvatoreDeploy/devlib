@@ -265,12 +265,13 @@ describe("getLibrariesCatalog", () => {
       q: "react query",
       categoryId: "none",
       usage: "used",
+      status: "outdated",
       tagId: "tag-1",
       page: 2,
     });
 
     expect(authenticatedFetch).toHaveBeenCalledWith(
-      "/libraries/catalog?q=react+query&categoryId=none&usage=used&tagId=tag-1&page=2",
+      "/libraries/catalog?q=react+query&categoryId=none&usage=used&status=outdated&tagId=tag-1&page=2",
     );
   });
 
@@ -299,6 +300,7 @@ describe("getCatalogFacets", () => {
       ],
       hasUncategorized: false,
       tags: [{ id: "t-1", name: "ui" }],
+      statusCounts: { up_to_date: 2, outdated: 1, deprecated: 0 },
     };
     vi.mocked(authenticatedFetch).mockResolvedValue({
       ok: true,

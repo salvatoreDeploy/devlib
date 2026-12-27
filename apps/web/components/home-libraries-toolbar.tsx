@@ -9,6 +9,8 @@ import {
   type FilterOption,
 } from "@/components/filter-pills";
 import type { CatalogFacets } from "../lib/api/libraries";
+import type { LibraryStatus } from "../lib/api/projects";
+import { LIBRARY_STATUSES, statusPluralLabel } from "../lib/library-status";
 import {
   hasActiveHomeFilters,
   type HomeLibrariesFilters,
@@ -16,7 +18,7 @@ import {
 } from "../lib/home-libraries-filters";
 
 // Barra da seção "Bibliotecas" da Home (docs/FRONTEND.md): busca + filtros
-// Categoria/Uso/Tag. A busca vai pro servidor, então só é repassada 300ms
+// Categoria/Uso/Status/Tag. A busca vai pro servidor, então só é repassada 300ms
 // depois da última tecla; o campo em si responde na hora (estado local).
 
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -35,6 +37,11 @@ const USAGE_OPTIONS: { value: HomeUsageFilter; label: string }[] = [
   { value: "used", label: "Usadas nos meus projetos" },
   { value: "unused", label: "Não usadas" },
 ];
+
+const STATUS_OPTIONS = LIBRARY_STATUSES.map((status) => ({
+  value: status,
+  label: statusPluralLabel(status),
+}));
 
 function categoryOptions(facets: CatalogFacets | undefined): FilterOption[] {
   if (!facets) {
@@ -119,6 +126,16 @@ export function HomeLibrariesToolbar({
         formatActive={(option) => option.label}
         onChange={(usage) =>
           onChange({ usage: usage as HomeUsageFilter | null })
+        }
+      />
+
+      <FilterPill
+        label="Status"
+        allLabel="Todos os status"
+        options={STATUS_OPTIONS}
+        value={filters.status}
+        onChange={(status) =>
+          onChange({ status: status as LibraryStatus | null })
         }
       />
 

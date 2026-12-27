@@ -19,6 +19,7 @@ import { ProjectCard } from "@/components/project-card";
 import { EffectiveCategoryChips } from "@/components/effective-category-chips";
 import { LibraryStatusBadge } from "@/components/library-status-badge";
 import { HomeLibrariesToolbar } from "@/components/home-libraries-toolbar";
+import { LibraryStatusSummary } from "@/components/library-status-summary";
 import { ListPagination } from "@/components/list-pagination";
 import {
   Table,
@@ -90,6 +91,8 @@ function HomeContent() {
     mutationFn: (id: string) => deleteProject(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects-overview"] });
+      // uso, categorias efetivas e status dependem dos projetos do usuário
+      queryClient.invalidateQueries({ queryKey: ["libraries-catalog"] });
     },
   });
 
@@ -99,6 +102,10 @@ function HomeContent() {
   // busca/filtros/página da seção Bibliotecas vivem na URL
   const filters = parseHomeFilters(searchParams);
   const catalogParams = toCatalogParams(filters);
+
+  function changeFilters(changes: Partial<HomeLibrariesFilters>) {
+    navigate({ ...filters, ...changes, page: 1 }, "replace");
+  }
 
   function navigate(next: HomeLibrariesFilters, mode: "push" | "replace") {
     const search = toHomeSearchString(next);
@@ -247,13 +254,18 @@ function HomeContent() {
           )}
 
           {showToolbar && (
-            <div className="mb-3">
+            <div className="mb-3 flex flex-col gap-3">
+              {facetsQuery.data && (
+                <LibraryStatusSummary
+                  counts={facetsQuery.data.statusCounts}
+                  value={filters.status}
+                  onChange={(status) => changeFilters({ status })}
+                />
+              )}
               <HomeLibrariesToolbar
                 filters={filters}
                 facets={facetsQuery.data}
-                onChange={(changes) =>
-                  navigate({ ...filters, ...changes, page: 1 }, "replace")
-                }
+                onChange={changeFilters}
                 onClear={() => navigate(DEFAULT_HOME_FILTERS, "replace")}
               />
             </div>
