@@ -284,7 +284,7 @@ Sem mudança pendente nesta subtask — já bate com o `.pen`.
 
 - **Bibliotecas** (`Menu`) — tabela de bibliotecas do projeto, Sprint 3 (já implementado)
 - **Categorias** (`Tag`) — Sprint 4, ver seção própria abaixo
-- **Métricas** (`LayoutDashboard`) — Sprint 7 do `BACKLOG.md`, fora de escopo agora
+- **Métricas** (`LayoutDashboard`) — Sprint 9 do `BACKLOG.md`, fora de escopo agora
 - **Developers** (`Code`) — Sprint 8 do `BACKLOG.md`, fora de escopo agora
 
 ### Dashboard de projetos (Home) — `/` (Sprint 3, restilo no Sprint 4)
@@ -388,8 +388,8 @@ Header da página: "Atualizar perfil" + descrição. Grid: card de foto (360px, 
 
 Especificadas no `.pen`, mas não fazem parte deste sprint — consultar o `.pen` diretamente via Pencil quando a subtask correspondente for aberta, não implementar antecipadamente:
 
-- **Métricas** (`Sprint 7`) e **Developers** (`Sprint 8`) — tabs desabilitadas por enquanto.
-- **Presentation** e **Public Blog** (`Sprint 9`) — páginas públicas, decisão de rota/fonte de conteúdo ainda em aberto.
+- **Métricas** (`Sprint 9`) e **Developers** (`Sprint 8`) — tabs desabilitadas por enquanto.
+- **Presentation** e **Public Blog** (`Sprint 7`) — páginas públicas, decisão de rota/fonte de conteúdo ainda em aberto.
 - **Create Account** — tela de cadastro completa (`/register` já existe de forma mais simples; alinhar ao `.pen` só quando isso virar item de backlog).
 
 ## Interações e comportamento
