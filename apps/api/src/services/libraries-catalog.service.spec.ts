@@ -30,6 +30,7 @@ function fakeRepository(
       .fn()
       .mockResolvedValue({ items: [library("react", 1)], total: 1 }),
     findEffectiveCategories: vi.fn().mockResolvedValue([]),
+    findStatusInputs: vi.fn().mockResolvedValue([]),
     findCatalogFacets: vi.fn().mockResolvedValue({
       categories: [],
       hasUncategorized: false,
@@ -294,7 +295,109 @@ describe("listLibrariesCatalog — status", () => {
   });
 });
 
+// uma linha por associação da biblioteca num projeto do usuário
+function statusInput(
+  libraryId: string,
+  version: string | null,
+  latestVersion: string | null,
+  deprecated: string | null = null,
+) {
+  return { libraryId, version, latestVersion, deprecated };
+}
+
+// react: atrás em um projeto e em dia no outro → outdated; request: depreciada
+// (e também atrás); vite e next: em dia; zod (sem versão) e pg (sem vínculo)
+// não têm status
+const statusInputs = [
+  statusInput("react", "^19.0.0", "19.1.0"),
+  statusInput("react", "^18.2.0", "19.1.0"),
+  statusInput("request", "^1.0.0", "2.88.2", "request has been deprecated"),
+  statusInput("vite", "^7.0.0", "7.1.0"),
+  statusInput("next", "^16.0.0", "16.0.1"),
+  statusInput("next", null, "16.0.1"),
+  statusInput("zod", null, "4.0.0"),
+  statusInput("pg", "^8.0.0", null),
+];
+
+describe("listLibrariesCatalog — filtro status", () => {
+  it.each([
+    ["up_to_date", ["next", "vite"]],
+    ["outdated", ["react"]],
+    ["deprecated", ["request"]],
+  ] as const)(
+    "%s: restringe a consulta às bibliotecas cujo pior status é esse, mantendo os outros filtros",
+    async (status, expectedIds) => {
+      const repository = fakeRepository({
+        findStatusInputs: vi.fn().mockResolvedValue(statusInputs),
+      });
+
+      await listLibrariesCatalog(repository, "user-1", {
+        filters: { q: "re", usage: "used", status },
+        page: 1,
+      });
+
+      expect(repository.findStatusInputs).toHaveBeenCalledWith("user-1");
+      const [userId, sentFilters] = vi.mocked(repository.findLibrariesCatalog)
+        .mock.calls[0];
+      expect(userId).toBe("user-1");
+      expect({
+        ...sentFilters,
+        libraryIds: [...(sentFilters.libraryIds ?? [])].sort(),
+      }).toEqual({ q: "re", usage: "used", libraryIds: expectedIds });
+    },
+  );
+
+  it("nenhuma biblioteca com o status: página vazia sem consultar o catálogo", async () => {
+    const repository = fakeRepository({
+      findStatusInputs: vi
+        .fn()
+        .mockResolvedValue([statusInput("vite", "^7.0.0", "7.1.0")]),
+    });
+
+    const result = await listLibrariesCatalog(repository, "user-1", {
+      filters: { usage: "all", status: "deprecated" },
+      page: 4,
+    });
+
+    expect(result).toEqual({ items: [], total: 0, page: 1, pageSize: 10 });
+    expect(repository.findLibrariesCatalog).not.toHaveBeenCalled();
+  });
+
+  it("sem o filtro, não calcula o status do catálogo inteiro", async () => {
+    const repository = fakeRepository();
+
+    await listLibrariesCatalog(repository, "user-1", { filters, page: 1 });
+
+    expect(repository.findStatusInputs).not.toHaveBeenCalled();
+  });
+});
+
 describe("getCatalogFacets", () => {
+  it("statusCounts conta cada biblioteca uma vez, pelo pior status; sem status fica de fora", async () => {
+    const repository = fakeRepository({
+      findStatusInputs: vi.fn().mockResolvedValue(statusInputs),
+    });
+
+    const result = await getCatalogFacets(repository, "user-1");
+
+    expect(repository.findStatusInputs).toHaveBeenCalledWith("user-1");
+    expect(result.statusCounts).toEqual({
+      up_to_date: 2,
+      outdated: 1,
+      deprecated: 1,
+    });
+  });
+
+  it("statusCounts vem zerado quando o usuário não usa nenhuma biblioteca", async () => {
+    const result = await getCatalogFacets(fakeRepository(), "user-1");
+
+    expect(result.statusCounts).toEqual({
+      up_to_date: 0,
+      outdated: 0,
+      deprecated: 0,
+    });
+  });
+
   it("ordena as categorias: globais por nome, depois as de projeto por projeto e nome; tags por nome", async () => {
     const repository = fakeRepository({
       findCatalogFacets: vi.fn().mockResolvedValue({

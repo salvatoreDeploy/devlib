@@ -1,4 +1,13 @@
-import { and, count, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import {
   categories,
   libraries,
@@ -17,6 +26,8 @@ export type CatalogFilters = {
   categoryId?: string;
   usage: CatalogUsage;
   tagId?: string;
+  // restringe a esses ids (o service resolve o filtro de status neles)
+  libraryIds?: string[];
 };
 
 export type CatalogPageRequest = { limit: number; offset: number };
@@ -30,6 +41,15 @@ export type EffectiveCategoryRow = {
   projectId: string;
   projectName: string;
   version: string | null;
+};
+
+// uma linha por associação da biblioteca num projeto do usuário: só o que o
+// cálculo do status precisa
+export type StatusInputRow = {
+  libraryId: string;
+  version: string | null;
+  latestVersion: string | null;
+  deprecated: string | null;
 };
 
 // item do catálogo + metadados do npm pra calcular o status
@@ -48,6 +68,7 @@ export type LibrariesCatalogDataRepository = {
     userId: string,
     libraryIds: string[],
   ): Promise<EffectiveCategoryRow[]>;
+  findStatusInputs(userId: string): Promise<StatusInputRow[]>;
   findCatalogFacets(userId: string): Promise<CatalogFacets>;
 };
 
@@ -120,6 +141,9 @@ function catalogConditions(
   }
   if (filters.categoryId) {
     conditions.push(categoryCondition(userId, filters.categoryId));
+  }
+  if (filters.libraryIds) {
+    conditions.push(inArray(libraries.id, filters.libraryIds));
   }
 
   return conditions.length > 0 ? and(...conditions) : undefined;
@@ -201,6 +225,28 @@ export function createLibrariesCatalogRepository(
         .innerJoin(libraries, eq(libraries.id, projectLibraries.libraryId))
         .leftJoin(categories, eq(categories.id, effectiveCategoryId))
         .where(inArray(projectLibraries.libraryId, libraryIds));
+    },
+
+    // catálogo inteiro do usuário, sem paginação; libs nunca verificadas não
+    // têm status, então nem saem do banco
+    async findStatusInputs(userId) {
+      return db
+        .select({
+          libraryId: projectLibraries.libraryId,
+          version: projectLibraries.version,
+          latestVersion: libraries.latestVersion,
+          deprecated: libraries.deprecated,
+        })
+        .from(projectLibraries)
+        .innerJoin(
+          projects,
+          and(
+            eq(projects.id, projectLibraries.projectId),
+            eq(projects.userId, userId),
+          ),
+        )
+        .innerJoin(libraries, eq(libraries.id, projectLibraries.libraryId))
+        .where(isNotNull(libraries.latestVersion));
     },
 
     // opções dos filtros da Home, pela mesma regra do filtro de categoria:

@@ -53,6 +53,14 @@ function fakeRepository(
         version: "^18.2.0",
       },
     ]),
+    findStatusInputs: vi.fn().mockResolvedValue([
+      {
+        libraryId: "library-react",
+        version: "^18.2.0",
+        latestVersion: "19.1.0",
+        deprecated: null,
+      },
+    ]),
     findCatalogFacets: vi.fn().mockResolvedValue({
       categories: [
         {
@@ -157,6 +165,20 @@ describe("GET /libraries/catalog", () => {
     );
   });
 
+  it("aceita status e consulta só as bibliotecas do usuário com ele", async () => {
+    const repository = fakeRepository();
+
+    const response = await getCatalog(repository, "?status=outdated");
+
+    expect(response.statusCode).toBe(200);
+    expect(repository.findStatusInputs).toHaveBeenCalledWith("user-1");
+    expect(repository.findLibrariesCatalog).toHaveBeenCalledWith(
+      "user-1",
+      { usage: "all", libraryIds: ["library-react"] },
+      { limit: 10, offset: 0 },
+    );
+  });
+
   it("q vazio ou só espaços é ignorado", async () => {
     const repository = fakeRepository();
 
@@ -174,6 +196,8 @@ describe("GET /libraries/catalog", () => {
       ["categoryId que não é UUID nem 'none'", "?categoryId=abc"],
       ["tagId que não é UUID", "?tagId=abc"],
       ["usage desconhecido", "?usage=talvez"],
+      ["status desconhecido", "?status=velha"],
+      ["status vazio", "?status="],
       ["page zero", "?page=0"],
       ["page negativa", "?page=-1"],
       ["page não inteira", "?page=1.5"],
@@ -232,6 +256,7 @@ describe("GET /libraries/catalog/facets", () => {
       ],
       hasUncategorized: true,
       tags: [{ id: "tag-ui", name: "ui" }],
+      statusCounts: { up_to_date: 0, outdated: 1, deprecated: 0 },
     });
     expect(repository.findCatalogFacets).toHaveBeenCalledWith("user-1");
   });

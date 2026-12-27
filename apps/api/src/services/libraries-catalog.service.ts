@@ -1,10 +1,11 @@
 import type { LibraryOverviewRecord } from "../repositories/libraries.repository";
 import type {
-  CatalogFacets,
+  CatalogFacets as CatalogFacetsRecord,
   CatalogLibraryRecord,
-  CatalogFilters,
+  CatalogFilters as CatalogDataFilters,
   EffectiveCategoryRow,
   LibrariesCatalogDataRepository,
+  StatusInputRow,
 } from "../repositories/libraries-catalog.repository";
 import {
   computeAssociationStatus,
@@ -12,7 +13,14 @@ import {
   type LibraryStatus,
 } from "./library-status";
 
-export type { CatalogFacets, CatalogFilters };
+export type CatalogFilters = Omit<CatalogDataFilters, "libraryIds"> & {
+  // pior status entre os projetos do usuário (o mesmo do badge da Home)
+  status?: LibraryStatus;
+};
+export type StatusCounts = Record<LibraryStatus, number>;
+export type CatalogFacets = CatalogFacetsRecord & {
+  statusCounts: StatusCounts;
+};
 export type LibrariesCatalogRepository = LibrariesCatalogDataRepository;
 
 // página fixa (decisão do backlog: sem seletor de itens por página)
@@ -106,13 +114,52 @@ function libraryStatus(
   return { status: worstStatus(statuses), outdatedProjects };
 }
 
+// pior status de cada biblioteca usada pelo usuário. Calculado aqui, e não em
+// SQL, pra que filtro, contagem e badge usem a mesma regra (semver) — ver
+// docs/DECISIONS.md
+function statusByLibrary(
+  rows: StatusInputRow[],
+): Map<string, LibraryStatus | null> {
+  const result = new Map<string, LibraryStatus | null>();
+  for (const { libraryId, ...input } of rows) {
+    result.set(
+      libraryId,
+      worstStatus([
+        result.get(libraryId) ?? null,
+        computeAssociationStatus(input),
+      ]),
+    );
+  }
+  return result;
+}
+
 export async function listLibrariesCatalog(
   repository: LibrariesCatalogRepository,
   userId: string,
   { filters, page }: { filters: CatalogFilters; page: number },
 ): Promise<LibrariesCatalogPage> {
+  const emptyPage: LibrariesCatalogPage = {
+    items: [],
+    total: 0,
+    page: 1,
+    pageSize: CATALOG_PAGE_SIZE,
+  };
+
+  const { status, ...otherFilters } = filters;
+  const dataFilters: CatalogDataFilters = otherFilters;
+  if (status) {
+    const statuses = statusByLibrary(await repository.findStatusInputs(userId));
+    const libraryIds = [...statuses.keys()].filter(
+      (id) => statuses.get(id) === status,
+    );
+    if (libraryIds.length === 0) {
+      return emptyPage;
+    }
+    dataFilters.libraryIds = libraryIds;
+  }
+
   const fetchPage = (pageNumber: number) =>
-    repository.findLibrariesCatalog(userId, filters, {
+    repository.findLibrariesCatalog(userId, dataFilters, {
       limit: CATALOG_PAGE_SIZE,
       offset: (pageNumber - 1) * CATALOG_PAGE_SIZE,
     });
@@ -121,7 +168,7 @@ export async function listLibrariesCatalog(
   let { items, total } = await fetchPage(currentPage);
 
   if (total === 0) {
-    return { items: [], total: 0, page: 1, pageSize: CATALOG_PAGE_SIZE };
+    return emptyPage;
   }
 
   // página além da última: devolve a última (mesmo comportamento da aba do projeto)
@@ -157,7 +204,21 @@ export async function getCatalogFacets(
   repository: LibrariesCatalogRepository,
   userId: string,
 ): Promise<CatalogFacets> {
-  const facets = await repository.findCatalogFacets(userId);
+  const [facets, statusInputs] = await Promise.all([
+    repository.findCatalogFacets(userId),
+    repository.findStatusInputs(userId),
+  ]);
+
+  const statusCounts: StatusCounts = {
+    up_to_date: 0,
+    outdated: 0,
+    deprecated: 0,
+  };
+  for (const status of statusByLibrary(statusInputs).values()) {
+    if (status) {
+      statusCounts[status] += 1;
+    }
+  }
 
   // globais primeiro (por nome); depois as de projeto, por projeto e nome
   const categories = [...facets.categories].sort((a, b) => {
@@ -173,5 +234,10 @@ export async function getCatalogFacets(
     collator.compare(a.name, b.name),
   );
 
-  return { categories, hasUncategorized: facets.hasUncategorized, tags };
+  return {
+    categories,
+    hasUncategorized: facets.hasUncategorized,
+    tags,
+    statusCounts,
+  };
 }
