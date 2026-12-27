@@ -11,6 +11,8 @@ import { createLibrariesCatalogRepository } from "../repositories/libraries-cata
 import { createAuthenticateMiddleware } from "../middleware/authenticate";
 import type { AuthConfig } from "../config/env";
 
+const libraryStatusSchema = z.enum(["up_to_date", "outdated", "deprecated"]);
+
 const catalogQuerySchema = z.object({
   q: z
     .string()
@@ -37,6 +39,11 @@ const catalogQuerySchema = z.object({
     .uuid()
     .optional()
     .describe("Filtra pelas bibliotecas com essa tag."),
+  status: libraryStatusSchema
+    .optional()
+    .describe(
+      "Filtra pelo pior status entre os projetos do usuário (o mesmo campo `status` de cada item). Bibliotecas sem status (não usadas ou sem dado) nunca entram.",
+    ),
   page: z.coerce
     .number()
     .int()
@@ -79,8 +86,7 @@ const catalogItemSchema = z.object({
     .describe(
       "Categorias efetivas distintas nos projetos do usuário, por nome (sem categoria por último). Vazio quando o usuário não usa a biblioteca — vale a categoria global.",
     ),
-  status: z
-    .enum(["up_to_date", "outdated", "deprecated"])
+  status: libraryStatusSchema
     .nullable()
     .describe(
       "Pior status entre os projetos do usuário (deprecated > outdated > up_to_date). `outdated`: a major mínima da versão do projeto está abaixo da major mais recente; `deprecated`: o npm marca o pacote como depreciado. null quando o usuário não usa a biblioteca ou não há dado (sem vínculo/verificação, sem versão no projeto ou versão não interpretável).",
@@ -136,6 +142,15 @@ const facetsResponseSchema = z.object({
   tags: z
     .array(z.object({ id: z.string(), name: z.string() }))
     .describe("Tags com ao menos uma biblioteca, por nome."),
+  statusCounts: z
+    .object({
+      up_to_date: z.number().int(),
+      outdated: z.number().int(),
+      deprecated: z.number().int(),
+    })
+    .describe(
+      "Quantas bibliotecas usadas pelo usuário têm cada status (pior entre os projetos dele; cada uma conta uma vez). Igual ao `total` de `GET /libraries/catalog?status=`. As sem status ficam de fora.",
+    ),
 });
 
 export type LibrariesCatalogRouteOptions = {
@@ -164,7 +179,7 @@ export const librariesCatalogRoute: FastifyPluginAsyncZod<
         summary:
           "Lista o catálogo de bibliotecas com busca, filtros e paginação",
         description:
-          "Catálogo global de bibliotecas, ordenado por nome, 10 por página, com busca (`q`), filtros (`categoryId`, `usage`, `tagId`) e, por biblioteca, `projectsCount` e as categorias efetivas — ambos contados só nos projetos do usuário autenticado.",
+          "Catálogo global de bibliotecas, ordenado por nome, 10 por página, com busca (`q`), filtros (`categoryId`, `usage`, `tagId`, `status`) e, por biblioteca, `projectsCount` e as categorias efetivas — ambos contados só nos projetos do usuário autenticado.",
         security: [{ bearerAuth: [] }],
         querystring: catalogQuerySchema,
         response: {
@@ -173,13 +188,14 @@ export const librariesCatalogRoute: FastifyPluginAsyncZod<
       },
     },
     async (request, reply) => {
-      const { q, categoryId, usage, tagId, page } = request.query;
+      const { q, categoryId, usage, tagId, status, page } = request.query;
       // só as chaves informadas (q vazio após trim é ignorado)
       const filters: CatalogFilters = {
         ...(q && { q }),
         ...(categoryId && { categoryId }),
         usage,
         ...(tagId && { tagId }),
+        ...(status && { status }),
       };
 
       const result = await listLibrariesCatalog(
@@ -197,9 +213,9 @@ export const librariesCatalogRoute: FastifyPluginAsyncZod<
       preHandler: createAuthenticateMiddleware(opts.authConfig),
       schema: {
         tags: ["Libraries"],
-        summary: "Opções dos filtros do catálogo",
+        summary: "Opções dos filtros do catálogo e contagens por status",
         description:
-          "Categorias, 'sem categoria' e tags que dá pra usar como filtro em `GET /libraries/catalog` sem zerar o resultado — pela mesma regra do filtro de categoria. Categorias de projetos de outros usuários nunca aparecem.",
+          "Categorias, 'sem categoria' e tags que dá pra usar como filtro em `GET /libraries/catalog` sem zerar o resultado — pela mesma regra do filtro de categoria. Categorias de projetos de outros usuários nunca aparecem. Inclui `statusCounts`, a quantidade de bibliotecas por status; nada aqui reage aos filtros aplicados.",
         security: [{ bearerAuth: [] }],
         response: {
           200: facetsResponseSchema.describe("Opções de filtro."),
