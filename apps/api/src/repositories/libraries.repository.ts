@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import {
   libraries,
   libraryCompanionPackages,
@@ -78,7 +78,9 @@ export type LibrariesRepository = {
   updateLibraryPackage(
     id: string,
     data: LibraryPackageColumns,
-    options: { touchUpdatedAt: boolean },
+    // clearCompanionPackages: apaga os complementares na mesma transação
+    // (vínculo trocado de ecossistema)
+    options: { touchUpdatedAt: boolean; clearCompanionPackages?: boolean },
   ): Promise<LibraryDetailRecord | undefined>;
   // limpa o vínculo e os metadados e apaga os pacotes complementares, numa
   // transação — complementares só fazem sentido com vínculo
@@ -199,14 +201,31 @@ export function createLibrariesRepository(db: DbClient): LibrariesRepository {
       return rows[0];
     },
 
-    async updateLibraryPackage(id, data, { touchUpdatedAt }) {
-      const rows = await db
-        .update(libraries)
-        .set(touchUpdatedAt ? { ...data, updatedAt: new Date() } : data)
-        .where(eq(libraries.id, id))
-        .returning();
+    async updateLibraryPackage(
+      id,
+      data,
+      { touchUpdatedAt, clearCompanionPackages = false },
+    ) {
+      const update = async (executor: Pick<DbClient, "update">) => {
+        const rows = await executor
+          .update(libraries)
+          .set(touchUpdatedAt ? { ...data, updatedAt: new Date() } : data)
+          .where(eq(libraries.id, id))
+          .returning();
 
-      return rows[0];
+        return rows[0];
+      };
+
+      if (!clearCompanionPackages) {
+        return update(db);
+      }
+      return db.transaction(async (tx) => {
+        await tx
+          .delete(libraryCompanionPackages)
+          .where(eq(libraryCompanionPackages.libraryId, id));
+
+        return update(tx);
+      });
     },
 
     async unlinkLibraryPackage(id) {
@@ -258,8 +277,7 @@ export function createLibrariesRepository(db: DbClient): LibrariesRepository {
         .where(eq(projectLibraries.projectId, projectId));
     },
 
-    // só vínculo npm por enquanto (único provider); o CHECK do schema garante
-    // ecosystem + package_name juntos
+    // o CHECK do schema garante ecosystem + package_name juntos
     async findLinkedLibrariesByProjectId(projectId) {
       const rows = await db
         .select({
@@ -273,7 +291,7 @@ export function createLibrariesRepository(db: DbClient): LibrariesRepository {
         .where(
           and(
             eq(projectLibraries.projectId, projectId),
-            eq(libraries.ecosystem, "npm"),
+            isNotNull(libraries.packageName),
           ),
         )
         .orderBy(asc(libraries.name));

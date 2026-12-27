@@ -402,6 +402,28 @@ describe("createLibrariesRepository", () => {
       expect(result).toEqual({ ...library, ...unlinked });
     });
 
+    it("updateLibraryPackage com clearCompanionPackages apaga os complementares e grava na mesma transação", async () => {
+      const data = { ...unlinked, ecosystem: "pypi", packageName: "django" };
+      const { db, transaction, deleteWhere, set, outerDelete, outerUpdate } =
+        fakeDbForUnlinkTransaction([{ ...library, ...data }]);
+
+      const repository = createLibrariesRepository(db);
+      const result = await repository.updateLibraryPackage("library-1", data, {
+        touchUpdatedAt: true,
+        clearCompanionPackages: true,
+      });
+
+      expect(transaction).toHaveBeenCalledOnce();
+      expect(deleteWhere).toHaveBeenCalledOnce();
+      expect(set).toHaveBeenCalledWith({
+        ...data,
+        updatedAt: expect.any(Date),
+      });
+      expect(outerDelete).not.toHaveBeenCalled();
+      expect(outerUpdate).not.toHaveBeenCalled();
+      expect(result).toEqual({ ...library, ...data });
+    });
+
     it("retorna undefined quando a biblioteca não existe", async () => {
       const { db } = fakeDbForUnlinkTransaction([]);
 

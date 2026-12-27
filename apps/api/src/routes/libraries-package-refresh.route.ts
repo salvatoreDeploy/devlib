@@ -8,15 +8,16 @@ import {
   LibraryPackageNotLinkedError,
   toLibraryResponse,
   type LibraryPackageRepository,
-  type PackageProvider,
   refreshLibraryPackage,
 } from "../services/library-package.service";
+import { createNpmProvider } from "../providers/npm.provider";
 import {
-  createNpmProvider,
-  InvalidNpmPackageNameError,
-  NpmPackageNotFoundError,
-  NpmRegistryUnavailableError,
-} from "../providers/npm.provider";
+  InvalidPackageNameError,
+  PackageNotFoundError,
+  RegistryUnavailableError,
+  type PackageProvider,
+} from "../providers/package-registry";
+import { createPypiProvider } from "../providers/pypi.provider";
 import { createAuthenticateMiddleware } from "../middleware/authenticate";
 import type { AuthConfig } from "../config/env";
 import { libraryWithPackageResponseSchema } from "./libraries-get.route";
@@ -32,12 +33,12 @@ const errorResponseSchema = z.object({
 
 // erros de domínio/provider → status HTTP (mesmo mapa nas rotas de pacote)
 function replyPackageError(reply: FastifyReply, error: unknown) {
-  if (error instanceof InvalidNpmPackageNameError) {
+  if (error instanceof InvalidPackageNameError) {
     return reply.status(400).send({ error: error.message });
   }
   if (
     error instanceof LibraryNotFoundError ||
-    error instanceof NpmPackageNotFoundError
+    error instanceof PackageNotFoundError
   ) {
     return reply.status(404).send({ error: error.message });
   }
@@ -47,7 +48,7 @@ function replyPackageError(reply: FastifyReply, error: unknown) {
   ) {
     return reply.status(409).send({ error: error.message });
   }
-  if (error instanceof NpmRegistryUnavailableError) {
+  if (error instanceof RegistryUnavailableError) {
     return reply.status(502).send({ error: error.message });
   }
   throw error;
@@ -56,6 +57,7 @@ function replyPackageError(reply: FastifyReply, error: unknown) {
 export type LibrariesPackageRefreshRouteOptions = {
   libraryPackageRepository?: LibraryPackageRepository;
   npmProvider?: PackageProvider;
+  pypiProvider?: PackageProvider;
   authConfig?: AuthConfig;
 };
 
@@ -63,7 +65,10 @@ export const librariesPackageRefreshRoute: FastifyPluginAsyncZod<
   LibrariesPackageRefreshRouteOptions
 > = async (app, opts) => {
   let libraryPackageRepository = opts.libraryPackageRepository;
-  const npmProvider = opts.npmProvider ?? createNpmProvider();
+  const providers = {
+    npm: opts.npmProvider ?? createNpmProvider(),
+    pypi: opts.pypiProvider ?? createPypiProvider(),
+  };
 
   function getRepository(): LibraryPackageRepository {
     libraryPackageRepository ??= createLibraryPackageRepository(
@@ -80,7 +85,7 @@ export const librariesPackageRefreshRoute: FastifyPluginAsyncZod<
         tags: ["Libraries"],
         summary: "Verifica de novo o pacote vinculado",
         description:
-          "Busca de novo no npm os metadados do pacote vinculado (versão mais recente, depreciada etc.) e grava com a data da verificação. 404 se a biblioteca não existe ou o pacote sumiu do npm, 409 se a biblioteca não tem vínculo, 502 se o npm não responde.",
+          "Busca de novo no registry (npm ou PyPI) os metadados do pacote vinculado (versão mais recente, depreciada etc.) e grava com a data da verificação. 404 se a biblioteca não existe ou o pacote sumiu do registry, 409 se a biblioteca não tem vínculo, 502 se o registry não responde.",
         security: [{ bearerAuth: [] }],
         params: libraryParamsSchema,
         response: {
@@ -91,7 +96,7 @@ export const librariesPackageRefreshRoute: FastifyPluginAsyncZod<
             "Biblioteca ou pacote não encontrado.",
           ),
           409: errorResponseSchema.describe("Biblioteca sem vínculo."),
-          502: errorResponseSchema.describe("npm indisponível."),
+          502: errorResponseSchema.describe("npm ou PyPI indisponível."),
         },
       },
     },
@@ -99,7 +104,7 @@ export const librariesPackageRefreshRoute: FastifyPluginAsyncZod<
       try {
         const library = await refreshLibraryPackage(
           getRepository(),
-          npmProvider,
+          providers,
           request.params.id,
         );
         return reply.status(200).send(toLibraryResponse(library));

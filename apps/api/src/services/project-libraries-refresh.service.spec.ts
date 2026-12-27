@@ -11,6 +11,11 @@ import {
   NpmRegistryUnavailableError,
   type NpmPackageInfo,
 } from "../providers/npm.provider";
+import {
+  InvalidPypiPackageNameError,
+  PypiPackageNotFoundError,
+  PypiRegistryUnavailableError,
+} from "../providers/pypi.provider";
 
 const date = new Date("2026-12-06T00:00:00Z");
 
@@ -23,11 +28,11 @@ const project = {
   updatedAt: date,
 };
 
-function linkedRow(name: string, packageName = name) {
-  return { id: `library-${name}`, name, ecosystem: "npm", packageName };
+function linkedRow(name: string, packageName = name, ecosystem = "npm") {
+  return { id: `library-${name}`, name, ecosystem, packageName };
 }
 
-function detail(name: string, packageName = name) {
+function detail(name: string, packageName = name, ecosystem = "npm") {
   return {
     id: `library-${name}`,
     name,
@@ -35,7 +40,7 @@ function detail(name: string, packageName = name) {
     notes: null,
     createdAt: date,
     updatedAt: date,
-    ecosystem: "npm",
+    ecosystem,
     packageName,
     latestVersion: null,
     deprecated: null,
@@ -72,7 +77,10 @@ function fakeRepository(
   linked = rows,
 ) {
   const byId = new Map(
-    linked.map((row) => [row.id, detail(row.name, row.packageName)]),
+    linked.map((row) => [
+      row.id,
+      detail(row.name, row.packageName, row.ecosystem),
+    ]),
   );
   const repository: ProjectLibrariesRefreshRepository = {
     findProjectById: vi.fn().mockResolvedValue(project),
@@ -95,6 +103,10 @@ function fakeProvider(
   return { getPackage: vi.fn(impl) };
 }
 
+function npm(provider: ReturnType<typeof fakeProvider>) {
+  return { npm: provider, pypi: { getPackage: vi.fn() } };
+}
+
 const input = { userId: "user-1", projectId: "project-1" };
 
 describe("refreshProjectLibraries", () => {
@@ -102,7 +114,7 @@ describe("refreshProjectLibraries", () => {
     const repository = fakeRepository();
     const provider = fakeProvider();
 
-    const report = await refreshProjectLibraries(repository, provider, input);
+    const report = await refreshProjectLibraries(repository, npm(provider), input);
 
     expect(repository.findLinkedLibrariesByProjectId).toHaveBeenCalledWith(
       "project-1",
@@ -153,7 +165,7 @@ describe("refreshProjectLibraries", () => {
     const repository = fakeRepository({}, []);
     const provider = fakeProvider();
 
-    const report = await refreshProjectLibraries(repository, provider, input);
+    const report = await refreshProjectLibraries(repository, npm(provider), input);
 
     expect(report).toEqual({
       summary: { refreshed: 0, failed: 0 },
@@ -170,7 +182,7 @@ describe("refreshProjectLibraries", () => {
       return info(name, "19.0.0");
     });
 
-    const report = await refreshProjectLibraries(repository, provider, input);
+    const report = await refreshProjectLibraries(repository, npm(provider), input);
 
     expect(report.summary).toEqual({ refreshed: 1, failed: 2 });
     expect(
@@ -199,7 +211,7 @@ describe("refreshProjectLibraries", () => {
     });
     const provider = fakeProvider();
 
-    const report = await refreshProjectLibraries(repository, provider, input);
+    const report = await refreshProjectLibraries(repository, npm(provider), input);
 
     expect(report.items.map((item) => [item.name, item.reason])).toEqual([
       ["react", "unlinked"],
@@ -215,7 +227,7 @@ describe("refreshProjectLibraries", () => {
       throw new NpmRegistryUnavailableError();
     });
 
-    const report = await refreshProjectLibraries(repository, provider, input);
+    const report = await refreshProjectLibraries(repository, npm(provider), input);
 
     // só o primeiro lote em paralelo chega a chamar o npm
     expect(provider.getPackage).toHaveBeenCalledTimes(REFRESH_CONCURRENCY);
@@ -236,7 +248,7 @@ describe("refreshProjectLibraries", () => {
       return info(name);
     });
 
-    const report = await refreshProjectLibraries(repository, provider, input);
+    const report = await refreshProjectLibraries(repository, npm(provider), input);
 
     // lib-1..lib-4 já estavam em andamento quando lib-0 falhou
     expect(report.items.map((item) => item.status)).toEqual([
@@ -265,11 +277,78 @@ describe("refreshProjectLibraries", () => {
       return info(name);
     });
 
-    const report = await refreshProjectLibraries(repository, provider, input);
+    const report = await refreshProjectLibraries(repository, npm(provider), input);
 
     expect(peak).toBe(REFRESH_CONCURRENCY);
     expect(provider.getPackage).toHaveBeenCalledTimes(23);
     expect(report.summary).toEqual({ refreshed: 23, failed: 0 });
+  });
+
+  it("projeto com npm e PyPI: cada lib é verificada no próprio ecossistema", async () => {
+    const repository = fakeRepository({}, [
+      linkedRow("react"),
+      linkedRow("Django", "django", "pypi"),
+    ]);
+    const providers = { npm: fakeProvider(), pypi: fakeProvider() };
+
+    const report = await refreshProjectLibraries(repository, providers, input);
+
+    expect(report.summary).toEqual({ refreshed: 2, failed: 0 });
+    expect(providers.npm.getPackage.mock.calls).toEqual([["react"]]);
+    expect(providers.pypi.getPackage.mock.calls).toEqual([["django"]]);
+  });
+
+  it("PyPI fora do ar não impede a verificação das libs npm", async () => {
+    const mixed = Array.from({ length: 12 }, (_, i) => [
+      linkedRow(`py-${i}`, `py-${i}`, "pypi"),
+      linkedRow(`js-${i}`),
+    ]).flat();
+    const repository = fakeRepository({}, mixed);
+    const providers = {
+      npm: fakeProvider(),
+      pypi: fakeProvider(async () => {
+        throw new PypiRegistryUnavailableError();
+      }),
+    };
+
+    const report = await refreshProjectLibraries(repository, providers, input);
+
+    expect(report.summary).toEqual({ refreshed: 12, failed: 12 });
+    expect(providers.npm.getPackage).toHaveBeenCalledTimes(12);
+    // depois da primeira falha, as libs PyPI restantes não vão à rede
+    expect(providers.pypi.getPackage.mock.calls.length).toBeLessThanOrEqual(
+      REFRESH_CONCURRENCY,
+    );
+    const failures = report.items.filter((item) => item.status === "failed");
+    for (const item of failures) {
+      expect(item).toMatchObject({
+        reason: "unavailable",
+        error: new PypiRegistryUnavailableError().message,
+      });
+    }
+  });
+
+  it("pacote inexistente ou nome inválido no PyPI viram notFound e invalidName", async () => {
+    const repository = fakeRepository({}, [
+      linkedRow("sumiu", "sumiu", "pypi"),
+      linkedRow("torto", "torto", "pypi"),
+    ]);
+    const pypi = fakeProvider(async (name) => {
+      throw name === "sumiu"
+        ? new PypiPackageNotFoundError(name)
+        : new InvalidPypiPackageNameError(name);
+    });
+
+    const report = await refreshProjectLibraries(
+      repository,
+      { npm: fakeProvider(), pypi },
+      input,
+    );
+
+    expect(report.items.map((item) => item.reason)).toEqual([
+      "notFound",
+      "invalidName",
+    ]);
   });
 
   it("erro inesperado (ex: banco) sobe sem tradução", async () => {
@@ -279,7 +358,7 @@ describe("refreshProjectLibraries", () => {
     });
 
     await expect(
-      refreshProjectLibraries(repository, fakeProvider(), input),
+      refreshProjectLibraries(repository, npm(fakeProvider()), input),
     ).rejects.toBe(boom);
   });
 
@@ -295,7 +374,7 @@ describe("refreshProjectLibraries", () => {
       const provider = fakeProvider();
 
       await expect(
-        refreshProjectLibraries(repository, provider, input),
+        refreshProjectLibraries(repository, npm(provider), input),
       ).rejects.toBeInstanceOf(ProjectNotFoundError);
       expect(repository.findLinkedLibrariesByProjectId).not.toHaveBeenCalled();
       expect(provider.getPackage).not.toHaveBeenCalled();

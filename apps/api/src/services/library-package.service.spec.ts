@@ -94,13 +94,123 @@ function fakeProvider(info: NpmPackageInfo = tailwindInfo) {
   return { getPackage: vi.fn().mockResolvedValue(info) };
 }
 
+// só o npm responde; consultar o PyPI aqui seria erro
+function npm(provider: ReturnType<typeof fakeProvider>) {
+  return { npm: provider, pypi: { getPackage: vi.fn() } };
+}
+
+const djangoInfo: NpmPackageInfo = {
+  name: "django",
+  latestVersion: "6.1.4",
+  deprecated: null,
+  description: "A high-level Python web framework.",
+  license: "BSD-3-Clause",
+  homepageUrl: "https://docs.djangoproject.com/",
+  repositoryUrl: "https://github.com/django/django",
+  peerDependencies: [],
+};
+
+describe("linkLibraryPackage — PyPI", () => {
+  function pypi() {
+    return {
+      npm: { getPackage: vi.fn() },
+      pypi: { getPackage: vi.fn().mockResolvedValue(djangoInfo) },
+    };
+  }
+
+  it("consulta só o PyPI e grava o vínculo com o nome normalizado", async () => {
+    const repository = fakeRepository();
+    const providers = pypi();
+
+    await linkLibraryPackage(repository, providers, {
+      libraryId: "library-1",
+      ecosystem: "pypi",
+      packageName: "Django",
+    });
+
+    expect(providers.npm.getPackage).not.toHaveBeenCalled();
+    expect(providers.pypi.getPackage).toHaveBeenCalledOnce();
+    expect(vi.mocked(repository.updateLibraryPackage).mock.calls[0][1])
+      .toMatchObject({
+        ecosystem: "pypi",
+        packageName: "django",
+        latestVersion: "6.1.4",
+        license: "BSD-3-Clause",
+      });
+  });
+
+  it("o conflito é checado pelo nome normalizado (Flask_SQLAlchemy = flask-sqlalchemy)", async () => {
+    const repository = fakeRepository({
+      findLibraryByPackage: vi
+        .fn()
+        .mockResolvedValue({ ...library, id: "library-2", name: "flask db" }),
+    });
+    const providers = pypi();
+
+    const error = await linkLibraryPackage(repository, providers, {
+      libraryId: "library-1",
+      ecosystem: "pypi",
+      packageName: "Flask_SQLAlchemy",
+    }).catch((e) => e);
+
+    expect(repository.findLibraryByPackage).toHaveBeenCalledWith(
+      "pypi",
+      "flask-sqlalchemy",
+    );
+    expect(error).toBeInstanceOf(LibraryPackageAlreadyLinkedError);
+    expect(providers.pypi.getPackage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["trocar de npm pra PyPI apaga os complementares", linked, true],
+    ["sem vínculo antes, não há o que apagar", library, undefined],
+    [
+      "continuar no PyPI não apaga",
+      { ...linked, ecosystem: "pypi", packageName: "flask" },
+      undefined,
+    ],
+  ])("%s", async (_case, current, clearCompanionPackages) => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue(current),
+    });
+
+    await linkLibraryPackage(repository, pypi(), {
+      libraryId: "library-1",
+      ecosystem: "pypi",
+      packageName: "django",
+    });
+
+    expect(vi.mocked(repository.updateLibraryPackage).mock.calls[0][2]).toEqual(
+      { touchUpdatedAt: true, clearCompanionPackages },
+    );
+  });
+
+  it("verificar usa o provider do ecossistema vinculado", async () => {
+    const repository = fakeRepository({
+      findLibraryById: vi.fn().mockResolvedValue({
+        ...linked,
+        ecosystem: "pypi",
+        packageName: "django",
+      }),
+    });
+    const providers = pypi();
+
+    await refreshLibraryPackage(repository, providers, "library-1");
+
+    expect(providers.pypi.getPackage).toHaveBeenCalledWith("django");
+    expect(providers.npm.getPackage).not.toHaveBeenCalled();
+    expect(vi.mocked(repository.updateLibraryPackage).mock.calls[0][1])
+      .toMatchObject({ ecosystem: "pypi", latestVersion: "6.1.4" });
+  });
+});
+
 describe("linkLibraryPackage", () => {
   it("consulta o npm e grava o vínculo + metadados com a data da verificação, mexendo em updatedAt", async () => {
     const repository = fakeRepository();
     const provider = fakeProvider();
     const before = Date.now();
 
-    await linkLibraryPackage(repository, provider, {
+    await linkLibraryPackage(repository, npm(provider), {
       libraryId: "library-1",
       ecosystem: "npm",
       packageName: "tailwindcss",
@@ -127,7 +237,7 @@ describe("linkLibraryPackage", () => {
   it("devolve a biblioteca gravada com os pacotes complementares", async () => {
     const repository = fakeRepository();
 
-    const result = await linkLibraryPackage(repository, fakeProvider(), {
+    const result = await linkLibraryPackage(repository, npm(fakeProvider()), {
       libraryId: "library-1",
       ecosystem: "npm",
       packageName: "tailwindcss",
@@ -149,7 +259,7 @@ describe("linkLibraryPackage", () => {
 
     await linkLibraryPackage(
       repository,
-      fakeProvider({ ...tailwindInfo, peerDependencies: peers }),
+      npm(fakeProvider({ ...tailwindInfo, peerDependencies: peers })),
       { libraryId: "library-1", ecosystem: "npm", packageName: "tailwindcss" },
     );
 
@@ -164,7 +274,7 @@ describe("linkLibraryPackage", () => {
     const provider = fakeProvider();
 
     await expect(
-      linkLibraryPackage(repository, provider, {
+      linkLibraryPackage(repository, npm(provider), {
         libraryId: "x",
         ecosystem: "npm",
         packageName: "tailwindcss",
@@ -181,7 +291,7 @@ describe("linkLibraryPackage", () => {
     });
     const provider = fakeProvider();
 
-    const error = await linkLibraryPackage(repository, provider, {
+    const error = await linkLibraryPackage(repository, npm(provider), {
       libraryId: "library-1",
       ecosystem: "npm",
       packageName: "tailwindcss",
@@ -204,7 +314,7 @@ describe("linkLibraryPackage", () => {
       findLibraryByPackage: vi.fn().mockResolvedValue(linked),
     });
 
-    await linkLibraryPackage(repository, fakeProvider(), {
+    await linkLibraryPackage(repository, npm(fakeProvider()), {
       libraryId: "library-1",
       ecosystem: "npm",
       packageName: "tailwindcss",
@@ -222,7 +332,7 @@ describe("linkLibraryPackage", () => {
     };
 
     await expect(
-      linkLibraryPackage(repository, provider, {
+      linkLibraryPackage(repository, npm(provider), {
         libraryId: "library-1",
         ecosystem: "npm",
         packageName: "nao-existe",
@@ -240,7 +350,7 @@ describe("linkLibraryPackage", () => {
         ),
     });
 
-    const error = await linkLibraryPackage(repository, fakeProvider(), {
+    const error = await linkLibraryPackage(repository, npm(fakeProvider()), {
       libraryId: "library-1",
       ecosystem: "npm",
       packageName: "tailwindcss",
@@ -260,7 +370,7 @@ describe("refreshLibraryPackage", () => {
     });
     const provider = fakeProvider();
 
-    await refreshLibraryPackage(repository, provider, "library-1");
+    await refreshLibraryPackage(repository, npm(provider), "library-1");
 
     expect(provider.getPackage).toHaveBeenCalledWith("tailwindcss");
     const [, data, options] = vi.mocked(repository.updateLibraryPackage).mock
@@ -280,7 +390,7 @@ describe("refreshLibraryPackage", () => {
 
     const result = await refreshLibraryPackage(
       repository,
-      fakeProvider(),
+      npm(fakeProvider()),
       "library-1",
     );
 
@@ -300,7 +410,7 @@ describe("refreshLibraryPackage", () => {
 
     await refreshLibraryPackage(
       repository,
-      fakeProvider({ ...tailwindInfo, peerDependencies: peers }),
+      npm(fakeProvider({ ...tailwindInfo, peerDependencies: peers })),
       "library-1",
     );
 
@@ -313,7 +423,7 @@ describe("refreshLibraryPackage", () => {
     const provider = fakeProvider();
 
     await expect(
-      refreshLibraryPackage(repository, provider, "library-1"),
+      refreshLibraryPackage(repository, npm(provider), "library-1"),
     ).rejects.toBeInstanceOf(LibraryPackageNotLinkedError);
     expect(provider.getPackage).not.toHaveBeenCalled();
   });
@@ -324,7 +434,7 @@ describe("refreshLibraryPackage", () => {
     });
 
     await expect(
-      refreshLibraryPackage(repository, fakeProvider(), "x"),
+      refreshLibraryPackage(repository, npm(fakeProvider()), "x"),
     ).rejects.toBeInstanceOf(LibraryNotFoundError);
   });
 });

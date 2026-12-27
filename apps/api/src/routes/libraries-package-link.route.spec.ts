@@ -8,6 +8,11 @@ import {
   NpmRegistryUnavailableError,
   type NpmPackageInfo,
 } from "../providers/npm.provider";
+import {
+  InvalidPypiPackageNameError,
+  PypiPackageNotFoundError,
+  PypiRegistryUnavailableError,
+} from "../providers/pypi.provider";
 import type { AuthConfig } from "../config/env";
 
 const fakeAuthConfig: AuthConfig = {
@@ -103,11 +108,13 @@ function send(
   {
     repository = fakeRepository(),
     getPackage = vi.fn().mockResolvedValue(info),
+    getPypiPackage = vi.fn(),
     payload,
     headers = { authorization: authHeader() },
   }: {
     repository?: LibraryPackageRepository;
     getPackage?: ReturnType<typeof vi.fn>;
+    getPypiPackage?: ReturnType<typeof vi.fn>;
     payload?: Record<string, unknown>;
     headers?: Record<string, string>;
   } = {},
@@ -115,6 +122,7 @@ function send(
   const app = buildServer({
     libraryPackageRepository: repository,
     npmProvider: { getPackage },
+    pypiProvider: { getPackage: getPypiPackage },
     authConfig: fakeAuthConfig,
   });
   return app.inject({ method, url, headers, payload });
@@ -158,10 +166,6 @@ describe("PUT /libraries/:id/package", () => {
   it.each([
     ["sem body", undefined],
     ["ecosystem desconhecido", { ecosystem: "maven", packageName: "x" }],
-    [
-      "pypi ainda não suportado",
-      { ecosystem: "pypi", packageName: "requests" },
-    ],
     ["packageName vazio", { ecosystem: "npm", packageName: "  " }],
     [
       "packageName acima de 214",
@@ -177,6 +181,41 @@ describe("PUT /libraries/:id/package", () => {
 
     expect(response.statusCode).toBe(400);
     expect(getPackage).not.toHaveBeenCalled();
+  });
+
+  it("vincula ao PyPI e responde 200 com ecosystem pypi, sem consultar o npm", async () => {
+    const getPackage = vi.fn();
+    const getPypiPackage = vi
+      .fn()
+      .mockResolvedValue({ ...info, name: "django", latestVersion: "6.1.4" });
+
+    const response = await send("PUT", "/libraries/library-1/package", {
+      getPackage,
+      getPypiPackage,
+      payload: { ecosystem: "pypi", packageName: "Django" },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().package).toMatchObject({
+      ecosystem: "pypi",
+      name: "django",
+      latestVersion: "6.1.4",
+    });
+    expect(getPackage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [400, new InvalidPypiPackageNameError("x y")],
+    [404, new PypiPackageNotFoundError("nao-existe")],
+    [502, new PypiRegistryUnavailableError()],
+  ])("erro do PyPI responde %i com a mensagem dele", async (status, error) => {
+    const response = await send("PUT", "/libraries/library-1/package", {
+      getPypiPackage: vi.fn().mockRejectedValue(error),
+      payload: { ecosystem: "pypi", packageName: "qualquer" },
+    });
+
+    expect(response.statusCode).toBe(status);
+    expect(response.json()).toEqual({ error: error.message });
   });
 
   it("400 quando o nome não é válido pro npm", async () => {

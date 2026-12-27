@@ -224,7 +224,7 @@ Fica para depois do MVP (v1.1+):
   - [x] Web: cards de resumo (Atualizadas/Desatualizadas/Depreciadas) e filtro de status na seção "Bibliotecas" da Home, como no `.pen`
 - [ ] Provider PyPI (consulta por nome exato) (api + web)
   > A API JSON do PyPI só consulta por nome exato (a busca XML-RPC foi desligada) — sem busca/autopreenchimento por termo. O import de `requirements.txt` fica fora: é a task seguinte.
-  - [ ] API: provider PyPI (`pypi.org/pypi/<nome>/json`) e `ecosystem: "pypi"` aceito no vínculo/verificação
+  - [x] API: provider PyPI (`pypi.org/pypi/<nome>/json`) e `ecosystem: "pypi"` aceito no vínculo/verificação
   - [ ] API: status por associação entende versões do Python (`==4.2.1`, `~=4.2`, `>=4.2,<5`, `5.2`) em bibliotecas PyPI, com a mesma regra por major
   - [ ] Web: "Vincular" e "Instalação" (`pip install <pacote>`) com PyPI
 - [ ] Importar bibliotecas de um `requirements.txt` para o projeto (api + web)

@@ -8,14 +8,14 @@ import {
   LibraryPackageNotLinkedError,
   toLibraryResponse,
   type LibraryPackageRepository,
-  type PackageProvider,
   unlinkLibraryPackage,
 } from "../services/library-package.service";
 import {
-  InvalidNpmPackageNameError,
-  NpmPackageNotFoundError,
-  NpmRegistryUnavailableError,
-} from "../providers/npm.provider";
+  InvalidPackageNameError,
+  PackageNotFoundError,
+  RegistryUnavailableError,
+  type PackageProvider,
+} from "../providers/package-registry";
 import { createAuthenticateMiddleware } from "../middleware/authenticate";
 import type { AuthConfig } from "../config/env";
 import { libraryWithPackageResponseSchema } from "./libraries-get.route";
@@ -31,12 +31,12 @@ const errorResponseSchema = z.object({
 
 // erros de domínio/provider → status HTTP (mesmo mapa nas rotas de pacote)
 function replyPackageError(reply: FastifyReply, error: unknown) {
-  if (error instanceof InvalidNpmPackageNameError) {
+  if (error instanceof InvalidPackageNameError) {
     return reply.status(400).send({ error: error.message });
   }
   if (
     error instanceof LibraryNotFoundError ||
-    error instanceof NpmPackageNotFoundError
+    error instanceof PackageNotFoundError
   ) {
     return reply.status(404).send({ error: error.message });
   }
@@ -46,7 +46,7 @@ function replyPackageError(reply: FastifyReply, error: unknown) {
   ) {
     return reply.status(409).send({ error: error.message });
   }
-  if (error instanceof NpmRegistryUnavailableError) {
+  if (error instanceof RegistryUnavailableError) {
     return reply.status(502).send({ error: error.message });
   }
   throw error;
@@ -55,6 +55,7 @@ function replyPackageError(reply: FastifyReply, error: unknown) {
 export type LibrariesPackageUnlinkRouteOptions = {
   libraryPackageRepository?: LibraryPackageRepository;
   npmProvider?: PackageProvider;
+  pypiProvider?: PackageProvider;
   authConfig?: AuthConfig;
 };
 

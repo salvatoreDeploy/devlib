@@ -1,4 +1,13 @@
 import { z } from "zod";
+import {
+  httpUrl,
+  InvalidPackageNameError,
+  nonEmptyString,
+  PackageNotFoundError,
+  RegistryUnavailableError,
+  type PackageInfo,
+  type PackagePeerDependency,
+} from "./package-registry";
 
 // Integração com o registry do npm (CLAUDE.md: integrações externas só em
 // apps/api/src/providers — rotas e services nunca chamam o npm direto).
@@ -13,24 +22,8 @@ export const NPM_SEARCH_SIZE = 8;
 // teto de peers guardados por pacote (o manifesto vem de fora)
 export const NPM_MAX_PEER_DEPENDENCIES = 50;
 
-export type NpmPeerDependency = {
-  packageName: string;
-  versionRange: string;
-  optional: boolean;
-};
-
-export type NpmPackageInfo = {
-  name: string;
-  latestVersion: string;
-  // mensagem de deprecated do npm; null = não depreciado
-  deprecated: string | null;
-  description: string | null;
-  license: string | null;
-  homepageUrl: string | null;
-  repositoryUrl: string | null;
-  // peers da versão latest (sugestões de pacotes complementares); [] sem peers
-  peerDependencies: NpmPeerDependency[];
-};
+export type NpmPeerDependency = PackagePeerDependency;
+export type NpmPackageInfo = PackageInfo;
 
 export type NpmSearchResult = {
   name: string;
@@ -38,21 +31,21 @@ export type NpmSearchResult = {
   description: string | null;
 };
 
-export class InvalidNpmPackageNameError extends Error {
+export class InvalidNpmPackageNameError extends InvalidPackageNameError {
   constructor(name: string) {
     super(`"${name}" não é um nome de pacote npm válido`);
     this.name = "InvalidNpmPackageNameError";
   }
 }
 
-export class NpmPackageNotFoundError extends Error {
+export class NpmPackageNotFoundError extends PackageNotFoundError {
   constructor(name: string) {
     super(`Pacote "${name}" não encontrado no npm`);
     this.name = "NpmPackageNotFoundError";
   }
 }
 
-export class NpmRegistryUnavailableError extends Error {
+export class NpmRegistryUnavailableError extends RegistryUnavailableError {
   constructor() {
     super("Não foi possível consultar o npm agora. Tente de novo.");
     this.name = "NpmRegistryUnavailableError";
@@ -92,25 +85,6 @@ const searchItemSchema = z.object({
     description: z.unknown().optional(),
   }),
 });
-
-function nonEmptyString(value: unknown): string | null {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-// só links http(s) entram no banco (nunca javascript:, file:, etc.)
-function httpUrl(value: string | null): string | null {
-  if (!value) {
-    return null;
-  }
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? url.href
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 function normalizeHomepage(value: unknown): string | null {
   return httpUrl(nonEmptyString(value));
