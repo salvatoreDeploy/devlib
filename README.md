@@ -6,7 +6,7 @@ Para o que a aplicação já faz hoje, ver [`docs/APP.md`](./docs/APP.md). Para 
 
 ## Stack
 
-- **Monorepo**: Turborepo + pnpm workspaces
+- **Monorepo**: Turborepo + npm workspaces
 - **Frontend** (`apps/web`): Next.js
 - **Backend** (`apps/api`): Node.js + Fastify (API REST desacoplada)
 - **ORM**: Drizzle ORM
@@ -17,35 +17,48 @@ Para o que a aplicação já faz hoje, ver [`docs/APP.md`](./docs/APP.md). Para 
 
 ## Rodando localmente
 
-Pré-requisitos: Docker e Docker Compose. (Node 20 + pnpm são úteis localmente também, para lint/type-check no editor, mas não obrigatórios para rodar a aplicação.)
+Pré-requisitos: Docker e Docker Compose. (Node 20 + npm são úteis localmente também, para lint, testes e type-check no editor, mas não obrigatórios para rodar a aplicação.)
 
 ```bash
-# copiar e preencher as variáveis de ambiente
+# copiar as variáveis de ambiente e trocar JWT_SECRET e JWT_REFRESH_SECRET
+# por valores aleatórios (um `openssl rand -hex 48` para cada)
 cp .env.example .env
 
 # subir banco, api e web juntos
 docker compose up -d --build
 
-# acompanhar logs
-docker compose logs -f
+# criar as tabelas e inserir as categorias predefinidas
+docker compose exec api npm run db:migrate -w @devlib/db
+docker compose exec api npm run db:seed -w @devlib/db
 ```
 
 - Web: http://localhost:3000
 - API: http://localhost:3333
 - Postgres: localhost:5432
 
-Para rodar as migrations do banco:
+O banco começa sem usuários: crie a conta pela tela de cadastro. Rode o `db:migrate` de novo sempre que uma atualização trouxer migration nova; os dois comandos podem ser repetidos sem duplicar nada.
+
+No dia a dia:
 
 ```bash
-docker compose exec api pnpm --filter api run db:migrate
+docker compose up -d      # subir (com --build se as dependências mudaram)
+docker compose logs -f    # acompanhar logs
+docker compose stop       # parar, mantendo os dados
 ```
+
+### Problemas comuns
+
+- **`permission denied while trying to connect to the docker API`** (Linux): seu usuário não está no grupo `docker`. Rode `sudo usermod -aG docker $USER` e reinicie o computador; só sair da sessão e entrar de novo pode não bastar. Esse grupo equivale, na prática, a acesso root na máquina.
 
 ## Comandos úteis
 
+Rodam fora do Docker, com Node 20 (`nvm install`, que lê o `.nvmrc`) e depois de um `npm ci`:
+
 ```bash
-turbo run lint                        # lint em tudo
-turbo run build --filter=api          # build só do backend
-turbo run test --filter=web...        # testes só do que afeta o frontend
+npx turbo run lint                    # lint em tudo
+npx turbo run build --filter=api      # build só do backend
+npx turbo run test --filter=web...    # testes só do que afeta o frontend
+npm run test:integration -w api       # integração da API (precisa do Postgres de pé)
 ```
 
 ## Contribuindo
