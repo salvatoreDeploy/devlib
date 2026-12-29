@@ -96,7 +96,11 @@ function libraryStatus(
 ): Pick<LibraryCatalogRecord, "status" | "outdatedProjects"> {
   const outdatedProjects: OutdatedProject[] = [];
   const statuses = associations.map(({ version, projectId, projectName }) => {
-    const input = { version, latestVersion: library.latestVersion };
+    const input = {
+      ecosystem: library.ecosystem,
+      version,
+      latestVersion: library.latestVersion,
+    };
     // a versão atrasada é informação mesmo quando a depreciação vence no status
     if (
       version &&
@@ -115,7 +119,7 @@ function libraryStatus(
 }
 
 // pior status de cada biblioteca usada pelo usuário. Calculado aqui, e não em
-// SQL, pra que filtro, contagem e badge usem a mesma regra (semver) — ver
+// SQL, pra que filtro, contagem e badge usem a mesma regra — ver
 // docs/DECISIONS.md
 function statusByLibrary(
   rows: StatusInputRow[],
@@ -186,11 +190,11 @@ export async function listLibrariesCatalog(
 
   return {
     // a mensagem de depreciação fica no detalhe da biblioteca; aqui só o status
-    items: items.map(({ deprecated, ...item }) => ({
+    items: items.map(({ ecosystem, deprecated, ...item }) => ({
       ...item,
       effectiveCategories: effective.get(item.id) ?? [],
       ...libraryStatus(
-        { ...item, deprecated },
+        { ...item, ecosystem, deprecated },
         associations.filter((row) => row.libraryId === item.id),
       ),
     })),

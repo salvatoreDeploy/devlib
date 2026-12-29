@@ -17,6 +17,7 @@ function library(name: string, projectsCount = 0) {
     createdAt: date,
     updatedAt: date,
     projectsCount,
+    ecosystem: "npm",
     latestVersion: null,
     deprecated: null,
   };
@@ -214,6 +215,7 @@ describe("listLibrariesCatalog — status", () => {
 
   async function catalogWith(
     libraryOverrides: {
+      ecosystem?: string;
       latestVersion: string | null;
       deprecated: string | null;
     },
@@ -274,6 +276,22 @@ describe("listLibrariesCatalog — status", () => {
     ]);
   });
 
+  it("biblioteca PyPI usa as versões do Python, sem expor o ecossistema", async () => {
+    const item = await catalogWith(
+      { ecosystem: "pypi", latestVersion: "5.2", deprecated: null },
+      [
+        association("p-1", "Alfa", ">=4.2,<5"),
+        association("p-2", "Beta", "==5.1"),
+      ],
+    );
+
+    expect(item.status).toBe("outdated");
+    expect(item.outdatedProjects).toEqual([
+      { id: "p-1", name: "Alfa", version: ">=4.2,<5" },
+    ]);
+    expect(item).not.toHaveProperty("ecosystem");
+  });
+
   it("status null quando a biblioteca não é usada pelo usuário, mesmo depreciada", async () => {
     const item = await catalogWith(
       { latestVersion: "2.88.2", deprecated: "request has been deprecated" },
@@ -301,8 +319,9 @@ function statusInput(
   version: string | null,
   latestVersion: string | null,
   deprecated: string | null = null,
+  ecosystem = "npm",
 ) {
-  return { libraryId, version, latestVersion, deprecated };
+  return { libraryId, version, ecosystem, latestVersion, deprecated };
 }
 
 // react: atrás em um projeto e em dia no outro → outdated; request: depreciada
@@ -385,6 +404,25 @@ describe("getCatalogFacets", () => {
       up_to_date: 2,
       outdated: 1,
       deprecated: 1,
+    });
+  });
+
+  it("statusCounts inclui as bibliotecas PyPI, pelas versões do Python", async () => {
+    const repository = fakeRepository({
+      findStatusInputs: vi
+        .fn()
+        .mockResolvedValue([
+          statusInput("django", "~=4.2", "5.2", null, "pypi"),
+          statusInput("requests", "2.32", "2.32.3", null, "pypi"),
+        ]),
+    });
+
+    const result = await getCatalogFacets(repository, "user-1");
+
+    expect(result.statusCounts).toEqual({
+      up_to_date: 1,
+      outdated: 1,
+      deprecated: 0,
     });
   });
 

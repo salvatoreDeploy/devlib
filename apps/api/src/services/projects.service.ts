@@ -20,7 +20,7 @@ export type ProjectLibrariesRepository = ProjectsRepository & {
 
 export type ProjectLibraryWithStatus = Omit<
   ProjectLibraryRecord,
-  "deprecated"
+  "ecosystem" | "deprecated"
 > & {
   status: LibraryStatus | null;
 };
@@ -146,9 +146,10 @@ export async function listProjectLibraries(
 
   const rows = await repository.findLibrariesByProjectId(projectId);
   // a mensagem de depreciação fica no detalhe da biblioteca; aqui só o status
-  return rows.map(({ deprecated, ...row }) => ({
+  return rows.map(({ ecosystem, deprecated, ...row }) => ({
     ...row,
     status: computeAssociationStatus({
+      ecosystem,
       version: row.version,
       latestVersion: row.latestVersion,
       deprecated,

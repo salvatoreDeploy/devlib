@@ -190,6 +190,7 @@ describe("listProjectLibraries", () => {
     notes: null,
     version: "1.2.3",
     projectCategoryId: null,
+    ecosystem: "npm" as string | null,
     latestVersion: null as string | null,
     deprecated: null as string | null,
     createdAt: new Date("2026-09-03T00:00:00Z"),
@@ -261,6 +262,13 @@ describe("listProjectLibraries", () => {
           version: "^1.0.0",
           latestVersion: null,
         },
+        {
+          ...libraryAssociation,
+          id: "l-5",
+          version: ">=4.2,<5",
+          ecosystem: "pypi",
+          latestVersion: "5.2",
+        },
       ]),
     });
 
@@ -280,8 +288,10 @@ describe("listProjectLibraries", () => {
       { id: "l-2", status: "up_to_date", latestVersion: "2.3.0" },
       { id: "l-3", status: "deprecated", latestVersion: "2.88.2" },
       { id: "l-4", status: null, latestVersion: null },
+      { id: "l-5", status: "outdated", latestVersion: "5.2" },
     ]);
     expect(result[0]).not.toHaveProperty("deprecated");
+    expect(result[0]).not.toHaveProperty("ecosystem");
   });
 
   it("retorna array vazio quando o projeto não tem bibliotecas associadas", async () => {

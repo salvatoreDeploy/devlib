@@ -44,7 +44,7 @@ const projectLibraryResponseSchema = z.object({
     .enum(["up_to_date", "outdated", "deprecated"])
     .nullable()
     .describe(
-      "Status da biblioteca neste projeto. `outdated`: a major mínima de `version` (ex: `^18.2.0` → 18) está abaixo da major mais recente; `deprecated`: o npm marca o pacote como depreciado (vale mesmo sem `version`). null sem dado: biblioteca sem vínculo/verificação, sem `version` ou com `version` não interpretável.",
+      "Status da biblioteca neste projeto. `outdated`: a major mínima de `version` (ex: `^18.2.0` → 18; no PyPI, `>=4.2,<5` → 4) está abaixo da major mais recente; `deprecated`: pacote depreciado no npm ou inativo no PyPI (vale mesmo sem `version`). null sem dado: biblioteca sem vínculo/verificação, sem `version` ou com `version` não interpretável.",
     ),
   latestVersion: z
     .string()

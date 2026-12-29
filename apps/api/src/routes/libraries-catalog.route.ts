@@ -89,7 +89,7 @@ const catalogItemSchema = z.object({
   status: libraryStatusSchema
     .nullable()
     .describe(
-      "Pior status entre os projetos do usuário (deprecated > outdated > up_to_date). `outdated`: a major mínima da versão do projeto está abaixo da major mais recente; `deprecated`: o npm marca o pacote como depreciado. null quando o usuário não usa a biblioteca ou não há dado (sem vínculo/verificação, sem versão no projeto ou versão não interpretável).",
+      "Pior status entre os projetos do usuário (deprecated > outdated > up_to_date). `outdated`: a major mínima da versão do projeto está abaixo da major mais recente; `deprecated`: pacote depreciado no npm ou inativo no PyPI. null quando o usuário não usa a biblioteca ou não há dado (sem vínculo/verificação, sem versão no projeto ou versão não interpretável).",
     ),
   latestVersion: z
     .string()

@@ -41,7 +41,8 @@ export type ProjectLibraryRecord = LibraryRecord & {
   version: string | null;
   // categoria da biblioteca neste projeto; categoryId continua sendo a global
   projectCategoryId: string | null;
-  // metadados do npm da biblioteca, pra calcular o status da associação
+  // metadados do registry, pra calcular o status da associação
+  ecosystem: string | null;
   latestVersion: string | null;
   deprecated: string | null;
 };
@@ -269,6 +270,7 @@ export function createLibrariesRepository(db: DbClient): LibrariesRepository {
           updatedAt: libraries.updatedAt,
           version: projectLibraries.version,
           projectCategoryId: projectLibraries.categoryId,
+          ecosystem: libraries.ecosystem,
           latestVersion: libraries.latestVersion,
           deprecated: libraries.deprecated,
         })

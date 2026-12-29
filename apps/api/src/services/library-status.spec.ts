@@ -11,6 +11,7 @@ describe("computeAssociationStatus", () => {
       computeAssociationStatus({
         version: "^18.2.0",
         latestVersion: null,
+        ecosystem: "npm",
         deprecated: null,
       }),
     ).toBeNull();
@@ -21,6 +22,7 @@ describe("computeAssociationStatus", () => {
       computeAssociationStatus({
         version: null,
         latestVersion: null,
+        ecosystem: "npm",
         deprecated: "use outra",
       }),
     ).toBeNull();
@@ -31,6 +33,7 @@ describe("computeAssociationStatus", () => {
       computeAssociationStatus({
         version: "^2.88.0",
         latestVersion: "2.88.2",
+        ecosystem: "npm",
         deprecated: "request has been deprecated",
       }),
     ).toBe("deprecated");
@@ -41,6 +44,7 @@ describe("computeAssociationStatus", () => {
       computeAssociationStatus({
         version: null,
         latestVersion: "2.88.2",
+        ecosystem: "npm",
         deprecated: "request has been deprecated",
       }),
     ).toBe("deprecated");
@@ -51,6 +55,7 @@ describe("computeAssociationStatus", () => {
       computeAssociationStatus({
         version: null,
         latestVersion: "19.0.0",
+        ecosystem: "npm",
         deprecated: null,
       }),
     ).toBeNull();
@@ -63,6 +68,7 @@ describe("computeAssociationStatus", () => {
         computeAssociationStatus({
           version,
           latestVersion: "19.0.0",
+          ecosystem: "npm",
           deprecated: null,
         }),
       ).toBeNull();
@@ -74,6 +80,7 @@ describe("computeAssociationStatus", () => {
       computeAssociationStatus({
         version: "^18.2.0",
         latestVersion: "não-semver",
+        ecosystem: "npm",
         deprecated: null,
       }),
     ).toBeNull();
@@ -92,6 +99,7 @@ describe("computeAssociationStatus", () => {
         computeAssociationStatus({
           version,
           latestVersion: latest,
+          ecosystem: "npm",
           deprecated: null,
         }),
       ).toBe("outdated");
@@ -110,6 +118,7 @@ describe("computeAssociationStatus", () => {
         computeAssociationStatus({
           version,
           latestVersion: latest,
+          ecosystem: "npm",
           deprecated: null,
         }),
       ).toBe("up_to_date");
@@ -121,9 +130,71 @@ describe("computeAssociationStatus", () => {
       computeAssociationStatus({
         version: "^0.5.0",
         latestVersion: "0.9.0",
+        ecosystem: "npm",
         deprecated: null,
       }),
     ).toBe("up_to_date");
+  });
+});
+
+describe("computeAssociationStatus — PyPI", () => {
+  function pypiStatus(
+    version: string | null,
+    latestVersion: string | null = "5.2",
+    deprecated: string | null = null,
+  ) {
+    return computeAssociationStatus({
+      ecosystem: "pypi",
+      version,
+      latestVersion,
+      deprecated,
+    });
+  }
+
+  it.each(["==4.2.1", "~=4.2", ">=4.2,<5", "4.2", "==4.*", ">4"])(
+    "é outdated quando a major mínima de %s está abaixo de 5.2",
+    (version) => {
+      expect(pypiStatus(version)).toBe("outdated");
+    },
+  );
+
+  it.each(["5.2", ">=5", "5.0rc1", "5.1.post1", "~=6.0"])(
+    "é up_to_date quando a major mínima de %s não está abaixo de 5.2",
+    (version) => {
+      expect(pypiStatus(version)).toBe("up_to_date");
+    },
+  );
+
+  it.each([null, "", "*", "<5", "!=4.1", "^4.2", "latest"])(
+    "é null sem limite inferior ou sem versão interpretável (%s)",
+    (version) => {
+      expect(pypiStatus(version)).toBeNull();
+    },
+  );
+
+  it("é null sem versão mais recente ou quando ela não é interpretável", () => {
+    expect(pypiStatus("==4.2", null)).toBeNull();
+    expect(pypiStatus("==4.2", "não-é-versão")).toBeNull();
+  });
+
+  it("depreciada vence, mesmo sem versão no projeto", () => {
+    expect(pypiStatus(null, "5.2", "inativo")).toBe("deprecated");
+    expect(pypiStatus("==4.2", "5.2", "inativo")).toBe("deprecated");
+  });
+
+  it("compara só a major em pacotes 0.x", () => {
+    expect(pypiStatus("==0.5", "0.9")).toBe("up_to_date");
+  });
+
+  it("a sintaxe do Python não vale pra bibliotecas npm", () => {
+    expect(
+      computeAssociationStatus({
+        ecosystem: "npm",
+        version: "==4.2.1",
+        latestVersion: "5.2.0",
+        deprecated: null,
+      }),
+    ).toBeNull();
   });
 });
 
