@@ -112,6 +112,7 @@ describe("POST /projects/:id/libraries/import", () => {
       items: [
         {
           name: "fastify",
+          libraryName: "fastify",
           version: "^5.0.0",
           action: "create",
           libraryId: null,
@@ -120,6 +121,7 @@ describe("POST /projects/:id/libraries/import", () => {
         },
         {
           name: "react",
+          libraryName: "react",
           version: null,
           action: "associate",
           libraryId: "library-react",
@@ -160,6 +162,27 @@ describe("POST /projects/:id/libraries/import", () => {
     expect(repository.transaction).toHaveBeenCalledOnce();
   });
 
+  it("com ecosystem pypi vincula ao PyPI; sem o campo, ao npm", async () => {
+    const repository = fakeRepository();
+    const importAs = (ecosystem?: string) =>
+      importLibraries(repository, {
+        items: [{ name: "Django", version: ">=4.2,<5" }],
+        ecosystem,
+        dryRun: true,
+      });
+
+    expect((await importAs("pypi")).statusCode).toBe(200);
+    expect(repository.findLibrariesByPackages).toHaveBeenLastCalledWith(
+      "pypi",
+      ["django"],
+    );
+    expect((await importAs()).statusCode).toBe(200);
+    expect(repository.findLibrariesByPackages).toHaveBeenLastCalledWith(
+      "npm",
+      expect.anything(),
+    );
+  });
+
   it("remove espaços nas pontas de name e version", async () => {
     const repository = fakeRepository({
       findLibrariesByNames: vi.fn().mockResolvedValue([]),
@@ -175,7 +198,9 @@ describe("POST /projects/:id/libraries/import", () => {
       name: "fastify",
       version: "^5.0.0",
     });
-    expect(repository.findLibrariesByNames).toHaveBeenCalledWith(["fastify"]);
+    expect(repository.findLibrariesByPackages).toHaveBeenCalledWith("npm", [
+      "fastify",
+    ]);
   });
 
   it("responde 404 quando o projeto não existe ou é de outro usuário", async () => {
@@ -236,6 +261,10 @@ describe("POST /projects/:id/libraries/import", () => {
         "version acima de 100 caracteres",
         { items: [{ name: "react", version: "1".repeat(101) }] },
       ],
+      [
+        "ecosystem desconhecido",
+        { items: [{ name: "serde" }], ecosystem: "cargo" },
+      ],
       ["dryRun não booleano", { items: [{ name: "react" }], dryRun: "sim" }],
       [
         "mais de 500 itens",
@@ -276,6 +305,27 @@ describe("POST /projects/:id/libraries/import", () => {
       expect(response.statusCode).toBe(400);
       expect(response.body).toContain("react");
       expect(repository.findProjectById).not.toHaveBeenCalled();
+    });
+
+    it("no PyPI, grafias do mesmo pacote contam como nome repetido; no npm, não", async () => {
+      const items = [
+        { name: "Flask_SQLAlchemy" },
+        { name: "flask-sqlalchemy" },
+      ];
+
+      const pypi = await importLibraries(fakeRepository(), {
+        items,
+        ecosystem: "pypi",
+        dryRun: true,
+      });
+      expect(pypi.statusCode).toBe(400);
+      expect(pypi.body).toContain("flask-sqlalchemy");
+
+      const npm = await importLibraries(fakeRepository(), {
+        items,
+        dryRun: true,
+      });
+      expect(npm.statusCode).toBe(200);
     });
   });
 });

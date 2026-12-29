@@ -214,7 +214,7 @@ Fica para depois do MVP (v1.1+):
   - [x] Web: detalhe mostra os snippets em abas por título (`CodeBlock` com copiar); modo edição ganha a lista (título + textarea mono, adicionar/remover) salva pelo `PUT`; desenhado antes no `.pen`
   - [x] `packages/db` + API: migration copia cada `config_snippet` não nulo pra um snippet "Configuração" e remove a coluna; `configSnippet` sai de `POST`/`PATCH`/`GET /libraries`
   - [x] Web: drawer "Criar biblioteca" ganha "+ Configuração" recolhida (título + textarea mono), salva como snippets depois da criação, nos modos Home e projeto; desenhado antes no `.pen`
-- [ ] Pacotes complementares na instalação (db + api + web)
+- [x] Pacotes complementares na instalação (db + api + web)
   > Ex: drizzle-orm precisa de `pg` e de `drizzle-kit` como dev. Só com vínculo npm; sem PyPI, sem adicionar peers sozinho e sem preencher pela importação do `package.json`.
   - [x] `packages/db` + API: tabela `library_companion_packages` (`library_id` com cascade, `package_name`, `dev`, `position`) + migration; `GET /libraries/:id` devolve `companionPackages`; `PUT /libraries/:id/companion-packages` substitui a lista (até 20, nome npm válido, sem repetir o pacote vinculado), com zod
   - [x] API: provider npm lê `peerDependencies` (+ `peerDependenciesMeta.optional`) da versão `latest` no vínculo e na verificação; guardadas na biblioteca e devolvidas no detalhe como sugestões (opcionais marcados)
@@ -222,11 +222,11 @@ Fica para depois do MVP (v1.1+):
 - [x] Resumo e filtro por status na Home (api + web)
   - [x] API: `GET /libraries/catalog` aceita filtro `status` e as facetas devolvem as contagens por status
   - [x] Web: cards de resumo (Atualizadas/Desatualizadas/Depreciadas) e filtro de status na seção "Bibliotecas" da Home, como no `.pen`
-- [ ] Provider PyPI (consulta por nome exato) (api + web)
+- [x] Provider PyPI (consulta por nome exato) (api + web)
   > A API JSON do PyPI só consulta por nome exato (a busca XML-RPC foi desligada) — sem busca/autopreenchimento por termo. O import de `requirements.txt` fica fora: é a task seguinte.
   - [x] API: provider PyPI (`pypi.org/pypi/<nome>/json`) e `ecosystem: "pypi"` aceito no vínculo/verificação
   - [x] API: status por associação entende versões do Python (`==4.2.1`, `~=4.2`, `>=4.2,<5`, `5.2`) em bibliotecas PyPI, com a mesma regra por major
-  - [ ] Web: "Vincular" e "Instalação" (`pip install <pacote>`) com PyPI
+  - [x] Web: "Vincular" e "Instalação" (`pip install <pacote>`) com PyPI
 - [ ] Importar bibliotecas de um `requirements.txt` para o projeto (api + web)
   > Depende do "Provider PyPI". Mesmo fluxo do `package.json`: parse no web, prévia via `dryRun`, vínculo sem buscar metadados. O `name` é único no catálogo e o mesmo nome pode existir nos dois ecossistemas (ex: `redis`): a importação procura primeiro pelo pacote vinculado; se o nome já é de uma biblioteca de outro ecossistema, cria `<nome> (PyPI)`. Fora de escopo: `pyproject.toml`, `Pipfile`, lockfiles, seguir `-r outro.txt`, instalar de URL/git/caminho local, guardar extras e marcadores de ambiente.
   - [ ] API: `POST /projects/:id/libraries/import` aceita `ecosystem` (`npm` por padrão, ou `pypi`), com a regra de nome repetido entre ecossistemas no `dryRun` e na gravação

@@ -7,6 +7,10 @@ import type { ProjectLibrariesRepository as ProjectLibrariesDataRepository } fro
 import type { ProjectRecord } from "../repositories/projects.repository";
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from "../repositories/pg-errors";
 import { isValidNpmPackageName } from "../providers/npm.provider";
+import {
+  isValidPypiPackageName,
+  normalizePypiPackageName,
+} from "../providers/pypi.provider";
 import { ProjectNotFoundError } from "./projects.service";
 
 export { ProjectNotFoundError };
@@ -42,6 +46,10 @@ export class ProjectLibrariesImportConflictError extends Error {
   }
 }
 
+// registry de onde a lista veio (package.json → npm, requirements.txt → pypi)
+export const IMPORT_ECOSYSTEMS = ["npm", "pypi"] as const;
+export type ImportEcosystem = (typeof IMPORT_ECOSYSTEMS)[number];
+
 export type ImportAction =
   "create" | "associate" | "updateVersion" | "unchanged";
 
@@ -51,7 +59,11 @@ export type ImportItemInput = {
 };
 
 export type ImportReportItem = {
+  // nome do item, como veio na lista
   name: string;
+  // nome da biblioteca no catálogo — difere do item quando o pacote já está
+  // vinculado a outra ou o nome é de outro ecossistema ("redis (PyPI)")
+  libraryName: string;
   // versão informada no item (null quando omitida)
   version: string | null;
   action: ImportAction;
@@ -59,7 +71,7 @@ export type ImportReportItem = {
   libraryId: string | null;
   // versão atual no projeto (null quando não associada ou sem versão)
   previousVersion: string | null;
-  // vincula (ou vinculou) a biblioteca ao pacote npm de mesmo nome
+  // vincula (ou vinculou) a biblioteca ao pacote do item
   linkPackage: boolean;
 };
 
@@ -76,110 +88,180 @@ export type ImportReport = {
 export type ImportLibrariesInput = {
   userId: string;
   projectId: string;
-  // nomes já únicos (garantido pela validação da rota)
+  ecosystem: ImportEcosystem;
+  // pacotes já únicos (garantido pela validação da rota)
   items: ImportItemInput[];
   dryRun: boolean;
 };
 
-// A importação vem de um package.json: o nome do item é o nome do pacote npm.
-// Vincula (sem buscar metadados — a verificação é o botão) as bibliotecas que
-// cria e as existentes sem vínculo, exceto quando o nome não é um nome npm
-// válido ou o pacote já pertence a outra biblioteca (o índice único
-// abortaria a importação inteira).
-export const IMPORT_ECOSYSTEM = "npm";
+// O nome do item é o nome do pacote no registry de onde a lista veio.
+type EcosystemRules = {
+  // sufixo do nome no catálogo quando o nome já é de outra biblioteca
+  label: string;
+  isValidName(name: string): boolean;
+  // forma gravada no vínculo
+  packageName(name: string): string;
+};
 
-async function namesToLink(
+const ECOSYSTEMS: Record<ImportEcosystem, EcosystemRules> = {
+  npm: {
+    label: "npm",
+    isValidName: isValidNpmPackageName,
+    packageName: (name) => name,
+  },
+  pypi: {
+    label: "PyPI",
+    isValidName: isValidPypiPackageName,
+    packageName: normalizePypiPackageName,
+  },
+};
+
+// nome do pacote como fica no vínculo: dois itens com o mesmo resultado são o
+// mesmo pacote (a rota recusa a lista)
+export function importPackageName(
+  ecosystem: ImportEcosystem,
+  name: string,
+): string {
+  return ECOSYSTEMS[ecosystem].packageName(name);
+}
+
+type ResolvedItem = {
+  // biblioteca do catálogo usada pelo item (undefined = criar)
+  library: LibraryDetailRecord | undefined;
+  libraryName: string;
+  // pacote a vincular; null = não vincula (já vinculada ou nome inválido)
+  packageToLink: string | null;
+};
+
+// Encontra a biblioteca de cada item, na ordem: a já vinculada ao pacote; a de
+// mesmo nome (do arquivo ou normalizado), se não for do outro ecossistema; a
+// "<nome> (PyPI)"/"<nome> (npm)"; senão, cria. Duas linhas nunca caem na mesma
+// biblioteca — associar duas vezes abortaria a importação inteira. Ver
+// docs/DECISIONS.md
+async function resolveLibraries(
   repository: ImportLibrariesRepository,
+  ecosystem: ImportEcosystem,
   items: ImportItemInput[],
-  catalogByName: Map<string, LibraryDetailRecord>,
-): Promise<Set<string>> {
-  const candidates = items
-    .map((item) => item.name)
-    .filter(
-      (name) =>
-        !catalogByName.get(name)?.packageName && isValidNpmPackageName(name),
-    );
+): Promise<ResolvedItem[]> {
+  const { label, isValidName, packageName } = ECOSYSTEMS[ecosystem];
+  const candidates = items.map(({ name }) => ({
+    name,
+    packageName: isValidName(name) ? packageName(name) : null,
+    suffixedName: `${name} (${label})`,
+  }));
 
-  if (candidates.length === 0) {
-    return new Set();
-  }
-
-  const taken = new Set(
-    (
-      await repository.findLibrariesByPackages(IMPORT_ECOSYSTEM, candidates)
-    ).map((library) => library.packageName),
+  const names = candidates.flatMap((item) => [
+    item.name,
+    item.packageName ?? item.name,
+    item.suffixedName,
+  ]);
+  const packageNames = candidates.flatMap((item) => item.packageName ?? []);
+  const [sameName, linked] = await Promise.all([
+    repository.findLibrariesByNames([...new Set(names)]),
+    repository.findLibrariesByPackages(ecosystem, packageNames),
+  ]);
+  const byName = new Map(sameName.map((library) => [library.name, library]));
+  const byPackage = new Map(
+    linked.map((library) => [library.packageName, library]),
   );
 
-  return new Set(candidates.filter((name) => !taken.has(name)));
+  // o pacote vinculado tem prioridade sobre o nome, em qualquer ordem da lista
+  const used = new Set(
+    linked
+      .filter((library) => packageNames.includes(library.packageName ?? ""))
+      .map((library) => library.id),
+  );
+
+  return candidates.map((item) => {
+    const owner = item.packageName ? byPackage.get(item.packageName) : null;
+    if (owner) {
+      return { library: owner, libraryName: owner.name, packageToLink: null };
+    }
+
+    const library = [item.name, item.packageName, item.suffixedName]
+      .map((name) => (name ? byName.get(name) : undefined))
+      .find(
+        (found) =>
+          found &&
+          !used.has(found.id) &&
+          (!found.ecosystem || found.ecosystem === ecosystem),
+      );
+    if (library) {
+      used.add(library.id);
+      return {
+        library,
+        libraryName: library.name,
+        // vinculada a outro pacote do mesmo ecossistema: fica como está
+        packageToLink: library.packageName ? null : item.packageName,
+      };
+    }
+
+    return {
+      library: undefined,
+      libraryName: byName.has(item.name) ? item.suffixedName : item.name,
+      packageToLink: item.packageName,
+    };
+  });
 }
+
+// item do relatório + o que só a gravação precisa
+type ClassifiedItem = {
+  report: ImportReportItem;
+  packageToLink: string | null;
+};
 
 async function classify(
   repository: ImportLibrariesRepository,
-  projectId: string,
-  items: ImportItemInput[],
-): Promise<ImportReportItem[]> {
-  const [catalog, projectLibraries] = await Promise.all([
-    repository.findLibrariesByNames(items.map((item) => item.name)),
+  { projectId, ecosystem, items }: ImportLibrariesInput,
+): Promise<ClassifiedItem[]> {
+  const [resolved, projectLibraries] = await Promise.all([
+    resolveLibraries(repository, ecosystem, items),
     repository.findLibrariesByProjectId(projectId),
   ]);
-
-  const catalogByName = new Map<string, LibraryDetailRecord>(
-    catalog.map((library) => [library.name, library]),
-  );
   const versionByLibraryId = new Map(
     projectLibraries.map((library) => [library.id, library.version]),
   );
-  const toLink = await namesToLink(repository, items, catalogByName);
 
-  return items.map(({ name, version }) => {
-    const informed = version ?? null;
-    const library = catalogByName.get(name);
-    const linkPackage = toLink.has(name);
+  return items.map(({ name, version }, index) => {
+    const { library, libraryName, packageToLink } = resolved[index];
+    const previousVersion = library
+      ? (versionByLibraryId.get(library.id) ?? null)
+      : null;
 
+    let action: ImportAction;
     if (!library) {
-      return {
-        name,
-        version: informed,
-        action: "create",
-        libraryId: null,
-        previousVersion: null,
-        linkPackage,
-      };
+      action = "create";
+    } else if (!versionByLibraryId.has(library.id)) {
+      action = "associate";
+    } else if (version === undefined || version === previousVersion) {
+      // version omitida nunca apaga a versão já gravada
+      action = "unchanged";
+    } else {
+      action = "updateVersion";
     }
-
-    if (!versionByLibraryId.has(library.id)) {
-      return {
-        name,
-        version: informed,
-        action: "associate",
-        libraryId: library.id,
-        previousVersion: null,
-        linkPackage,
-      };
-    }
-
-    const previousVersion = versionByLibraryId.get(library.id) ?? null;
-    // version omitida nunca apaga a versão já gravada
-    const action: ImportAction =
-      version === undefined || version === previousVersion
-        ? "unchanged"
-        : "updateVersion";
 
     return {
-      name,
-      version: informed,
-      action,
-      libraryId: library.id,
-      previousVersion,
-      linkPackage,
+      report: {
+        name,
+        libraryName,
+        version: version ?? null,
+        action,
+        libraryId: library?.id ?? null,
+        previousVersion,
+        linkPackage: packageToLink !== null,
+      },
+      packageToLink,
     };
   });
 }
 
 // só o vínculo: metadados e package_checked_at nulos até o "Verificar"
-function linkOnly(packageName: string): LibraryPackageColumns {
+function linkOnly(
+  ecosystem: ImportEcosystem,
+  packageName: string,
+): LibraryPackageColumns {
   return {
-    ecosystem: IMPORT_ECOSYSTEM,
+    ecosystem,
     packageName,
     latestVersion: null,
     deprecated: null,
@@ -194,31 +276,27 @@ function linkOnly(packageName: string): LibraryPackageColumns {
 
 async function apply(
   repository: ImportLibrariesRepository,
-  projectId: string,
-  items: ImportReportItem[],
+  { projectId, ecosystem }: ImportLibrariesInput,
+  items: ClassifiedItem[],
 ): Promise<ImportReportItem[]> {
   const applied: ImportReportItem[] = [];
 
   // sequencial: tudo na mesma conexão da transação
-  for (const item of items) {
+  for (const { report: item, packageToLink } of items) {
     let libraryId = item.libraryId;
 
     if (item.action === "create") {
       // criada sem categoria — categoria não faz parte da importação
       const library = await repository.insertLibrary(
-        item.linkPackage
-          ? {
-              name: item.name,
-              ecosystem: IMPORT_ECOSYSTEM,
-              packageName: item.name,
-            }
-          : { name: item.name },
+        packageToLink
+          ? { name: item.libraryName, ecosystem, packageName: packageToLink }
+          : { name: item.libraryName },
       );
       libraryId = library.id;
-    } else if (item.linkPackage) {
+    } else if (packageToLink) {
       await repository.updateLibraryPackage(
         libraryId as string,
-        linkOnly(item.name),
+        linkOnly(ecosystem, packageToLink),
         { touchUpdatedAt: true },
       );
     }
@@ -265,8 +343,9 @@ function toReport(dryRun: boolean, items: ImportReportItem[]): ImportReport {
 
 export async function importLibrariesToProject(
   repository: ProjectLibrariesImportRepository,
-  { userId, projectId, items, dryRun }: ImportLibrariesInput,
+  input: ImportLibrariesInput,
 ): Promise<ImportReport> {
+  const { userId, projectId, dryRun } = input;
   const project = await repository.findProjectById(projectId);
 
   if (!project || project.userId !== userId) {
@@ -274,14 +353,18 @@ export async function importLibrariesToProject(
   }
 
   if (dryRun) {
-    return toReport(true, await classify(repository, projectId, items));
+    const classified = await classify(repository, input);
+    return toReport(
+      true,
+      classified.map((item) => item.report),
+    );
   }
 
   try {
     // classificação dentro da transação: o que é aplicado é o que foi lido
     // nela, e não uma prévia que pode ter envelhecido
     const applied = await repository.transaction(async (tx) =>
-      apply(tx, projectId, await classify(tx, projectId, items)),
+      apply(tx, input, await classify(tx, input)),
     );
 
     return toReport(false, applied);

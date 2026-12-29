@@ -43,10 +43,14 @@ function catalogLibrary(id: string, name: string) {
   };
 }
 
-function linkedTo(library: ReturnType<typeof catalogLibrary>, pkg: string) {
+function linkedTo(
+  library: ReturnType<typeof catalogLibrary>,
+  pkg: string,
+  ecosystem = "npm",
+) {
   return {
     ...library,
-    ecosystem: "npm",
+    ecosystem,
     packageName: pkg,
     latestVersion: "1.0.0",
     packageCheckedAt: date,
@@ -126,6 +130,7 @@ function fakeRepository(overrides: Partial<Fakes> = {}) {
 const input = {
   userId: "user-1",
   projectId: "project-1",
+  ecosystem: "npm" as const,
   items,
 };
 
@@ -151,6 +156,7 @@ describe("importLibrariesToProject", () => {
         items: [
           {
             name: "fastify",
+            libraryName: "fastify",
             version: "^5.0.0",
             action: "create",
             libraryId: null,
@@ -159,6 +165,7 @@ describe("importLibrariesToProject", () => {
           },
           {
             name: "vitest",
+            libraryName: "vitest",
             version: "^3.2.0",
             action: "associate",
             libraryId: "library-vitest",
@@ -167,6 +174,7 @@ describe("importLibrariesToProject", () => {
           },
           {
             name: "react",
+            libraryName: "react",
             version: "^18.3.1",
             action: "updateVersion",
             libraryId: "library-react",
@@ -175,6 +183,7 @@ describe("importLibrariesToProject", () => {
           },
           {
             name: "zod",
+            libraryName: "zod",
             version: "^3.25.0",
             action: "unchanged",
             libraryId: "library-zod",
@@ -183,12 +192,10 @@ describe("importLibrariesToProject", () => {
           },
         ],
       });
-      expect(inner.findLibrariesByNames).toHaveBeenCalledWith([
-        "fastify",
-        "vitest",
-        "react",
-        "zod",
-      ]);
+      expect(inner.findLibrariesByNames).toHaveBeenCalledOnce();
+      expect(inner.findLibrariesByNames).toHaveBeenCalledWith(
+        expect.arrayContaining(["fastify", "vitest", "react", "zod"]),
+      );
       expect(inner.findLibrariesByProjectId).toHaveBeenCalledWith("project-1");
       expect(transaction).not.toHaveBeenCalled();
       expect(inner.insertLibrary).not.toHaveBeenCalled();
@@ -209,6 +216,7 @@ describe("importLibrariesToProject", () => {
       expect(report.items).toEqual([
         {
           name: "react",
+          libraryName: "react",
           version: null,
           action: "unchanged",
           libraryId: "library-react",
@@ -387,7 +395,7 @@ describe("importLibrariesToProject", () => {
           { touchUpdatedAt: true },
         );
       }
-      // conflito checado só para quem seria vinculado, numa query
+      // bibliotecas já vinculadas aos pacotes da lista, numa query
       expect(inner.findLibrariesByPackages).toHaveBeenCalledOnce();
       expect(inner.findLibrariesByPackages).toHaveBeenCalledWith("npm", [
         "fastify",
@@ -422,10 +430,6 @@ describe("importLibrariesToProject", () => {
         ],
       );
       expect(report.summary.linkPackage).toBe(2);
-      expect(inner.findLibrariesByPackages).toHaveBeenCalledWith("npm", [
-        "fastify",
-        "vitest",
-      ]);
       expect(inner.updateLibraryPackage).toHaveBeenCalledOnce();
       expect(inner.updateLibraryPackage).toHaveBeenCalledWith(
         "library-vitest",
@@ -434,13 +438,13 @@ describe("importLibrariesToProject", () => {
       );
     });
 
-    it("não vincula quando o pacote já pertence a outra biblioteca (evita o 409 do índice único)", async () => {
-      const tailwind = linkedTo(
-        catalogLibrary("library-tw", "Tailwind CSS"),
+    it("usa a biblioteca já vinculada ao pacote, mesmo com outro nome no catálogo", async () => {
+      const framework = linkedTo(
+        catalogLibrary("library-ff", "Fastify Framework"),
         "fastify",
       );
       const { repository, inner } = fakeRepository({
-        findLibrariesByPackages: vi.fn().mockResolvedValue([tailwind]),
+        findLibrariesByPackages: vi.fn().mockResolvedValue([framework]),
       });
 
       const report = await importLibrariesToProject(repository, {
@@ -449,11 +453,49 @@ describe("importLibrariesToProject", () => {
         dryRun: false,
       });
 
-      expect(report.items[0]).toMatchObject({
-        action: "create",
-        linkPackage: false,
+      expect(report.items).toEqual([
+        {
+          name: "fastify",
+          libraryName: "Fastify Framework",
+          version: "^5.0.0",
+          action: "associate",
+          libraryId: "library-ff",
+          previousVersion: null,
+          linkPackage: false,
+        },
+      ]);
+      expect(inner.insertLibrary).not.toHaveBeenCalled();
+      expect(inner.updateLibraryPackage).not.toHaveBeenCalled();
+    });
+
+    it("dois itens na mesma biblioteca: o pacote vinculado fica com ela, o outro vira '<nome> (npm)'", async () => {
+      const query = linkedTo(
+        catalogLibrary("library-rq", "react-query"),
+        "@tanstack/react-query",
+      );
+      const { repository, inner } = fakeRepository({
+        findLibrariesByNames: vi.fn().mockResolvedValue([query]),
+        findLibrariesByPackages: vi.fn().mockResolvedValue([query]),
       });
-      expect(inner.insertLibrary).toHaveBeenCalledWith({ name: "fastify" });
+
+      // o resultado não depende da ordem da lista
+      const report = await importLibrariesToProject(repository, {
+        ...input,
+        items: [{ name: "react-query" }, { name: "@tanstack/react-query" }],
+        dryRun: false,
+      });
+
+      expect(
+        report.items.map((item) => [item.name, item.libraryName, item.action]),
+      ).toEqual([
+        ["react-query", "react-query (npm)", "create"],
+        ["@tanstack/react-query", "react-query", "associate"],
+      ]);
+      expect(inner.insertLibrary).toHaveBeenCalledWith({
+        name: "react-query (npm)",
+        ecosystem: "npm",
+        packageName: "react-query",
+      });
     });
 
     it("não vincula nome que não é um nome de pacote npm válido", async () => {
@@ -481,22 +523,6 @@ describe("importLibrariesToProject", () => {
       });
     });
 
-    it("sem candidatos ao vínculo não consulta conflitos", async () => {
-      const { repository, inner } = fakeRepository({
-        findLibrariesByNames: vi
-          .fn()
-          .mockResolvedValue([linkedTo(react, "react")]),
-      });
-
-      await importLibrariesToProject(repository, {
-        ...input,
-        items: [{ name: "react" }],
-        dryRun: true,
-      });
-
-      expect(inner.findLibrariesByPackages).not.toHaveBeenCalled();
-    });
-
     it("dryRun prevê o vínculo sem gravar", async () => {
       const { repository, inner } = fakeRepository();
 
@@ -507,6 +533,183 @@ describe("importLibrariesToProject", () => {
 
       expect(report.summary.linkPackage).toBe(4);
       expect(inner.updateLibraryPackage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("ecosystem pypi", () => {
+    const pypi = { ...input, ecosystem: "pypi" as const };
+    const redisJs = linkedTo(catalogLibrary("library-redis", "redis"), "redis");
+
+    it("cria com o nome do arquivo e vincula ao nome normalizado do PyPI", async () => {
+      const { repository, inner } = fakeRepository({
+        findLibrariesByNames: vi.fn().mockResolvedValue([]),
+      });
+
+      const report = await importLibrariesToProject(repository, {
+        ...pypi,
+        items: [{ name: "Flask_SQLAlchemy", version: "~=3.1" }],
+        dryRun: false,
+      });
+
+      expect(inner.findLibrariesByPackages).toHaveBeenCalledWith("pypi", [
+        "flask-sqlalchemy",
+      ]);
+      expect(inner.insertLibrary).toHaveBeenCalledWith({
+        name: "Flask_SQLAlchemy",
+        ecosystem: "pypi",
+        packageName: "flask-sqlalchemy",
+      });
+      expect(report.items[0]).toMatchObject({
+        name: "Flask_SQLAlchemy",
+        libraryName: "Flask_SQLAlchemy",
+        action: "create",
+        linkPackage: true,
+      });
+    });
+
+    it("acha a biblioteca vinculada por qualquer grafia do pacote", async () => {
+      const flask = linkedTo(
+        catalogLibrary("library-fs", "Flask-SQLAlchemy"),
+        "flask-sqlalchemy",
+        "pypi",
+      );
+      const { repository } = fakeRepository({
+        findLibrariesByNames: vi.fn().mockResolvedValue([]),
+        findLibrariesByPackages: vi.fn().mockResolvedValue([flask]),
+      });
+
+      const report = await importLibrariesToProject(repository, {
+        ...pypi,
+        items: [{ name: "flask.sqlalchemy" }],
+        dryRun: true,
+      });
+
+      expect(report.items[0]).toMatchObject({
+        libraryName: "Flask-SQLAlchemy",
+        action: "associate",
+        libraryId: "library-fs",
+        linkPackage: false,
+      });
+    });
+
+    it("biblioteca sem vínculo é achada pelo nome do arquivo ou pelo normalizado, e vinculada", async () => {
+      const django = catalogLibrary("library-django", "django");
+      const { repository, inner } = fakeRepository({
+        findLibrariesByNames: vi.fn().mockResolvedValue([django]),
+      });
+
+      const report = await importLibrariesToProject(repository, {
+        ...pypi,
+        items: [{ name: "Django", version: "==5.2" }],
+        dryRun: false,
+      });
+
+      expect(report.items[0]).toMatchObject({
+        libraryName: "django",
+        action: "associate",
+        linkPackage: true,
+      });
+      expect(inner.updateLibraryPackage).toHaveBeenCalledWith(
+        "library-django",
+        { ...unlinked, ecosystem: "pypi", packageName: "django" },
+        { touchUpdatedAt: true },
+      );
+    });
+
+    it.each([true, false])(
+      "nome já usado por uma biblioteca do npm cria '<nome> (PyPI)' (dryRun %s)",
+      async (dryRun) => {
+        const { repository, inner } = fakeRepository({
+          findLibrariesByNames: vi.fn().mockResolvedValue([redisJs]),
+        });
+
+        const report = await importLibrariesToProject(repository, {
+          ...pypi,
+          items: [{ name: "redis", version: ">=5" }],
+          dryRun,
+        });
+
+        expect(report.items[0]).toMatchObject({
+          name: "redis",
+          libraryName: "redis (PyPI)",
+          action: "create",
+          linkPackage: true,
+        });
+        expect(inner.updateLibraryPackage).not.toHaveBeenCalled();
+        if (dryRun) {
+          expect(inner.insertLibrary).not.toHaveBeenCalled();
+        } else {
+          expect(inner.insertLibrary).toHaveBeenCalledWith({
+            name: "redis (PyPI)",
+            ecosystem: "pypi",
+            packageName: "redis",
+          });
+        }
+      },
+    );
+
+    it("'<nome> (PyPI)' já no catálogo e sem vínculo é usada e vinculada", async () => {
+      const { repository, inner } = fakeRepository({
+        findLibrariesByNames: vi
+          .fn()
+          .mockResolvedValue([
+            redisJs,
+            catalogLibrary("library-redis-py", "redis (PyPI)"),
+          ]),
+      });
+
+      const report = await importLibrariesToProject(repository, {
+        ...pypi,
+        items: [{ name: "redis" }],
+        dryRun: true,
+      });
+
+      expect(inner.findLibrariesByNames).toHaveBeenCalledWith(
+        expect.arrayContaining(["redis", "redis (PyPI)"]),
+      );
+      expect(report.items[0]).toMatchObject({
+        libraryName: "redis (PyPI)",
+        action: "associate",
+        libraryId: "library-redis-py",
+        linkPackage: true,
+      });
+    });
+
+    it("nome que não é um nome PyPI válido é criado sem vínculo", async () => {
+      const { repository, inner } = fakeRepository({
+        findLibrariesByNames: vi.fn().mockResolvedValue([]),
+      });
+
+      const report = await importLibrariesToProject(repository, {
+        ...pypi,
+        items: [{ name: "@types/node" }],
+        dryRun: false,
+      });
+
+      expect(report.items[0].linkPackage).toBe(false);
+      expect(inner.insertLibrary).toHaveBeenCalledWith({ name: "@types/node" });
+    });
+
+    it("no sentido inverso, o npm cria '<nome> (npm)'", async () => {
+      const { repository } = fakeRepository({
+        findLibrariesByNames: vi
+          .fn()
+          .mockResolvedValue([
+            linkedTo(catalogLibrary("library-redis", "redis"), "redis", "pypi"),
+          ]),
+      });
+
+      const report = await importLibrariesToProject(repository, {
+        ...input,
+        items: [{ name: "redis" }],
+        dryRun: true,
+      });
+
+      expect(report.items[0]).toMatchObject({
+        libraryName: "redis (npm)",
+        action: "create",
+        linkPackage: true,
+      });
     });
   });
 
