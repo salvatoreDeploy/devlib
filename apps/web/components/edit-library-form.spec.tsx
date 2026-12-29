@@ -587,6 +587,15 @@ describe("EditLibraryForm", () => {
       expect(screen.queryByText("Pacotes complementares")).toBeNull();
     });
 
+    it("com vínculo PyPI, não mostra a seção (complementares são do npm)", async () => {
+      renderForm({
+        package: { ...linkedPackage, ecosystem: "pypi", name: "django" },
+      });
+      await waitForSnippets();
+
+      expect(screen.queryByText("Pacotes complementares")).toBeNull();
+    });
+
     it("com vínculo, mostra os complementares salvos e os peers que faltam", async () => {
       renderLinked();
       await waitForSnippets();
@@ -662,7 +671,7 @@ describe("EditLibraryForm", () => {
     it("PUT dos complementares falhando avisa que a biblioteca foi salva e eles não, e não sai do formulário", async () => {
       vi.mocked(updateLibrary).mockResolvedValue(library);
       vi.mocked(replaceLibraryCompanionPackages).mockRejectedValue(
-        new ReplaceLibraryCompanionPackagesError("Pacote repetido: \"pg\"."),
+        new ReplaceLibraryCompanionPackagesError('Pacote repetido: "pg".'),
       );
       const user = userEvent.setup();
       const { onSaved } = renderLinked();

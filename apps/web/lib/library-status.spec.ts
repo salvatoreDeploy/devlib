@@ -66,7 +66,7 @@ describe("projectLibraryStatusTooltip", () => {
         version: "^2.88.0",
         latestVersion: "2.88.2",
       }),
-    ).toBe("Pacote depreciado no npm — usada ^2.88.0 · mais recente 2.88.2");
+    ).toBe("Pacote depreciado — usada ^2.88.0 · mais recente 2.88.2");
   });
 
   it("depreciada sem versão no projeto mostra só a mais recente", () => {
@@ -76,7 +76,7 @@ describe("projectLibraryStatusTooltip", () => {
         version: null,
         latestVersion: "2.88.2",
       }),
-    ).toBe("Pacote depreciado no npm — mais recente 2.88.2");
+    ).toBe("Pacote depreciado — mais recente 2.88.2");
   });
 });
 
@@ -125,14 +125,14 @@ describe("catalogStatusTooltip", () => {
         latestVersion: "2.88.2",
         outdatedProjects: [],
       }),
-    ).toBe("Pacote depreciado no npm");
+    ).toBe("Pacote depreciado");
     expect(
       catalogStatusTooltip({
         status: "deprecated",
         latestVersion: "2.88.2",
         outdatedProjects: [{ id: "p-1", name: "Alfa", version: "^1.0.0" }],
       }),
-    ).toBe("Pacote depreciado no npm · atrás em Alfa (^1.0.0)");
+    ).toBe("Pacote depreciado · atrás em Alfa (^1.0.0)");
   });
 });
 
@@ -161,7 +161,7 @@ describe("refreshReportMessages", () => {
 
   it("sem lib vinculada avisa que não há o que verificar", () => {
     expect(refreshReportMessages(report([]))).toEqual({
-      summary: "Nenhuma biblioteca vinculada ao npm neste projeto.",
+      summary: "Nenhuma biblioteca vinculada a um pacote neste projeto.",
       failures: null,
     });
   });
@@ -189,7 +189,7 @@ describe("refreshReportMessages", () => {
     ).toEqual({
       summary: "1 biblioteca verificada agora",
       failures:
-        "2 falharam: left-pad (pacote não encontrado no npm), zod (npm indisponível)",
+        "2 falharam: left-pad (pacote não encontrado), zod (registry indisponível)",
     });
   });
 
@@ -200,7 +200,7 @@ describe("refreshReportMessages", () => {
           { name: "Meu Pacote", status: "failed", reason: "invalidName" },
         ]),
       ).failures,
-    ).toBe("1 falhou: Meu Pacote (nome inválido para o npm)");
+    ).toBe("1 falhou: Meu Pacote (nome de pacote inválido)");
     expect(
       refreshReportMessages(
         report([{ name: "x", status: "failed", reason: "unlinked" }]),

@@ -9,6 +9,7 @@ import {
   getLibraryProjects,
   GetLibraryProjectsError,
   updateLibrary,
+  type LibraryPackage,
 } from "../lib/api/libraries";
 import { getCategories } from "../lib/api/categories";
 import { listLibraryTags } from "../lib/api/tags";
@@ -173,7 +174,7 @@ describe("LibraryDetailDrawer", () => {
   });
 
   describe("snippets de instalação e configuração", () => {
-    const linkedPackage = {
+    const linkedPackage: LibraryPackage = {
       ecosystem: "npm",
       name: "drizzle-orm",
       latestVersion: "0.45.2",
@@ -199,6 +200,24 @@ describe("LibraryDetailDrawer", () => {
 
       expect(await screen.findByText("Instalação")).not.toBeNull();
       expect(screen.getByText("npm i drizzle-orm")).not.toBeNull();
+    });
+
+    it("com vínculo PyPI, 'Instalação' mostra e copia o pip install", async () => {
+      const user = userEvent.setup();
+      vi.mocked(getLibrary).mockResolvedValue({
+        ...library,
+        name: "Django",
+        package: { ...linkedPackage, ecosystem: "pypi", name: "django" },
+      });
+      vi.mocked(getLibraryProjects).mockResolvedValue([]);
+      renderDrawer();
+
+      expect(await screen.findByText("pip install django")).not.toBeNull();
+      expect(screen.queryByText(/npm i/)).toBeNull();
+      await user.click(
+        screen.getByRole("button", { name: "Copiar comando de instalação" }),
+      );
+      expect(await navigator.clipboard.readText()).toBe("pip install django");
     });
 
     it("copiar a instalação grava o comando na área de transferência", async () => {
@@ -259,9 +278,7 @@ describe("LibraryDetailDrawer", () => {
         }),
       );
 
-      expect(await navigator.clipboard.readText()).toBe(
-        "npm i -D drizzle-kit",
-      );
+      expect(await navigator.clipboard.readText()).toBe("npm i -D drizzle-kit");
     });
 
     it("sem complementares dev, não mostra a linha npm i -D", async () => {

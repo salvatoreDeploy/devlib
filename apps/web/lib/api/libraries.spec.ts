@@ -369,6 +369,22 @@ describe("linkLibraryPackage", () => {
     );
   });
 
+  it("envia ecosystem pypi quando o pacote é do PyPI", async () => {
+    vi.mocked(authenticatedFetch).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(libraryWithPackage),
+    } as Response);
+
+    await linkLibraryPackage("library-1", "django", "pypi");
+
+    expect(authenticatedFetch).toHaveBeenCalledWith(
+      "/libraries/library-1/package",
+      expect.objectContaining({
+        body: JSON.stringify({ ecosystem: "pypi", packageName: "django" }),
+      }),
+    );
+  });
+
   it("lança LinkLibraryPackageError com a mensagem da API (ex: 409 pacote de outra biblioteca)", async () => {
     vi.mocked(authenticatedFetch).mockResolvedValue({
       ok: false,

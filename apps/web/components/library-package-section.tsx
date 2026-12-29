@@ -16,21 +16,30 @@ import {
   RefreshLibraryPackageError,
   type LibraryDetail,
   type LibraryPackage,
+  type PackageEcosystem,
 } from "../lib/api/libraries";
 
 type LibraryPackageSectionProps = {
   library: LibraryDetail;
 };
 
-// Bloco "Pacote npm" do drawer "Detalhe da biblioteca" (Sprint 6). Os
-// metadados vêm guardados no banco — o npm só é consultado ao vincular e no
-// "Verificar agora". A resposta das duas ações já é o detalhe atualizado,
-// gravado direto no cache do drawer.
+const REGISTRY_LABELS: Record<PackageEcosystem, string> = {
+  npm: "npm",
+  pypi: "PyPI",
+};
+const ECOSYSTEMS = ["npm", "pypi"] as const satisfies PackageEcosystem[];
+
+// Bloco "Pacote npm"/"Pacote PyPI" do drawer "Detalhe da biblioteca" (Sprint
+// 6). Os metadados vêm guardados no banco — o registry só é consultado ao
+// vincular e no "Verificar agora". A resposta das duas ações já é o detalhe
+// atualizado, gravado direto no cache do drawer.
 export function LibraryPackageSection({ library }: LibraryPackageSectionProps) {
   return (
     <div className="flex flex-col gap-[7px]">
       <h3 className="text-[12.5px] font-medium text-secondary-foreground">
-        Pacote npm
+        {library.package
+          ? `Pacote ${REGISTRY_LABELS[library.package.ecosystem]}`
+          : "Pacote"}
       </h3>
       {library.package ? (
         <LinkedPackage libraryId={library.id} pkg={library.package} />
@@ -164,6 +173,7 @@ function LinkedPackage({
 }
 
 const linkFormSchema = z.object({
+  ecosystem: z.enum(ECOSYSTEMS),
   packageName: z.string().trim().min(1, "Informe o nome do pacote"),
 });
 
@@ -180,18 +190,20 @@ function LinkPackageForm({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm<LinkFormValues>({
     resolver: zodResolver(linkFormSchema),
     // o nome do catálogo é livre ("tailwind css"): é só uma sugestão
-    defaultValues: { packageName: suggestion },
+    defaultValues: { ecosystem: "npm", packageName: suggestion },
   });
 
   const link = useMutation({
-    mutationFn: ({ packageName }: LinkFormValues) =>
-      linkLibraryPackage(libraryId, packageName),
+    mutationFn: ({ ecosystem, packageName }: LinkFormValues) =>
+      linkLibraryPackage(libraryId, packageName, ecosystem),
     onSuccess: save,
   });
+  const registryLabel = REGISTRY_LABELS[watch("ecosystem")];
 
   return (
     <form
@@ -203,17 +215,39 @@ function LinkPackageForm({
         Não vinculada a um pacote — sem vínculo, sem versão mais recente nem
         status.
       </p>
+      <div
+        role="radiogroup"
+        aria-label="Registry do pacote"
+        className="flex items-center gap-4"
+      >
+        {ECOSYSTEMS.map((ecosystem) => (
+          <label
+            key={ecosystem}
+            className="flex cursor-pointer items-center gap-2 text-[12.5px] text-secondary-foreground"
+          >
+            <input
+              type="radio"
+              value={ecosystem}
+              disabled={link.isPending}
+              className="size-[13px] accent-primary"
+              // o erro da tentativa anterior era do outro registry
+              {...register("ecosystem", { onChange: () => link.reset() })}
+            />
+            {REGISTRY_LABELS[ecosystem]}
+          </label>
+        ))}
+      </div>
       <div className="flex items-center gap-2">
         <Input
           type="text"
-          aria-label="Nome do pacote no npm"
+          aria-label={`Nome do pacote no ${registryLabel}`}
           aria-invalid={errors.packageName ? true : undefined}
           className="flex-1 font-mono"
           {...register("packageName")}
         />
         <Button type="submit" disabled={link.isPending}>
           <Link2 />
-          {link.isPending ? "vinculando..." : "Vincular ao npm"}
+          {link.isPending ? "vinculando..." : `Vincular ao ${registryLabel}`}
         </Button>
       </div>
 

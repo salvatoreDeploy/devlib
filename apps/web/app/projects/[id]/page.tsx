@@ -138,7 +138,7 @@ export default function ProjectDetailPage() {
     },
   });
 
-  // verifica no npm todas as libs vinculadas do projeto; o status é calculado
+  // verifica no npm e no PyPI as libs vinculadas do projeto; o status é calculado
   // pela API na leitura, então basta recarregar as listas
   const refreshMutation = useMutation({
     mutationFn: () => refreshProjectLibraries(id),

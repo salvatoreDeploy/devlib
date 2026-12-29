@@ -209,7 +209,7 @@ export function EditLibraryForm({
 
       // só com vínculo npm (a API responde 409 sem)
       if (
-        library.package &&
+        library.package?.ecosystem === "npm" &&
         companionPackagesChanged(
           library.companionPackages ?? [],
           data.companionPackages,
@@ -354,7 +354,8 @@ export function EditLibraryForm({
           {snippetsQuery.data && <LibrarySnippetsFields />}
         </div>
 
-        {library.package && (
+        {/* complementares são do npm: a API recusa com vínculo PyPI */}
+        {library.package?.ecosystem === "npm" && (
           <div className="flex flex-col gap-[7px]">
             <Label className="text-[12.5px] font-medium text-secondary-foreground">
               Pacotes complementares

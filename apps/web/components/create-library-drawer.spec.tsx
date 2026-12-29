@@ -10,6 +10,7 @@ import {
   linkLibraryPackage,
   LinkLibraryPackageError,
   type LibraryCatalogItem,
+  type LibraryDetail,
 } from "../lib/api/libraries";
 import {
   searchNpmPackages,
@@ -107,7 +108,7 @@ const drizzleSeed: NpmPackageSearchResult = {
   description: null,
 };
 
-function linkedDetail(libraryId: string, packageName: string) {
+function linkedDetail(libraryId: string, packageName: string): LibraryDetail {
   return {
     id: libraryId,
     name: packageName,
