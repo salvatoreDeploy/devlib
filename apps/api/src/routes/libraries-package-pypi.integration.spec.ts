@@ -22,9 +22,9 @@ function fakeRegistry(latestVersion: string) {
   };
 }
 
-async function setup() {
+async function setup({ pypiLatest = "8.2.1" } = {}) {
   const npm = fakeRegistry("5.0.0");
-  const base = fakeRegistry("8.2.1");
+  const base = fakeRegistry(pypiLatest);
   const pypi = {
     getPackage: vi.fn((name: string) =>
       base.getPackage(normalizePypiPackageName(name)),
@@ -109,5 +109,48 @@ describe("vínculo com o PyPI (Postgres real)", () => {
     expect(response.json().summary).toEqual({ refreshed: 2, failed: 0 });
     expect(npm.getPackage.mock.calls).toEqual([["react"]]);
     expect(pypi.getPackage.mock.calls).toEqual([["django"]]);
+  });
+
+  it("status usa as versões do Python na aba do projeto, na Home, no filtro e nas contagens", async () => {
+    const { app, ana, call } = await setup({ pypiLatest: "5.2" });
+    const alfa = await createProject(app, ana.accessToken, "Alfa");
+    const beta = await createProject(app, ana.accessToken, "Beta");
+    const django = await insertLibrary("django");
+    await call("PUT", `/libraries/${django.id}/package`, {
+      ecosystem: "pypi",
+      packageName: "django",
+    });
+    for (const [project, version] of [
+      [alfa, ">=4.2,<5"],
+      [beta, "==5.1"],
+    ] as const) {
+      const response = await call("POST", `/projects/${project.id}/libraries`, {
+        libraryId: django.id,
+        version,
+      });
+      expect(response.statusCode).toBe(201);
+    }
+
+    const inAlfa = await call("GET", `/projects/${alfa.id}/libraries`);
+    expect(inAlfa.json()).toMatchObject([
+      { name: "django", status: "outdated", latestVersion: "5.2" },
+    ]);
+    const inBeta = await call("GET", `/projects/${beta.id}/libraries`);
+    expect(inBeta.json()).toMatchObject([{ status: "up_to_date" }]);
+
+    const catalog = await call("GET", "/libraries/catalog?status=outdated");
+    expect(catalog.json().items).toMatchObject([
+      {
+        name: "django",
+        status: "outdated",
+        outdatedProjects: [{ name: "Alfa", version: ">=4.2,<5" }],
+      },
+    ]);
+    const facets = await call("GET", "/libraries/catalog/facets");
+    expect(facets.json().statusCounts).toEqual({
+      up_to_date: 0,
+      outdated: 1,
+      deprecated: 0,
+    });
   });
 });

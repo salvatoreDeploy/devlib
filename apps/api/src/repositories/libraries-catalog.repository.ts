@@ -48,12 +48,14 @@ export type EffectiveCategoryRow = {
 export type StatusInputRow = {
   libraryId: string;
   version: string | null;
+  ecosystem: string | null;
   latestVersion: string | null;
   deprecated: string | null;
 };
 
-// item do catálogo + metadados do npm pra calcular o status
+// item do catálogo + metadados do registry pra calcular o status
 export type CatalogLibraryRecord = LibraryOverviewRecord & {
+  ecosystem: string | null;
   latestVersion: string | null;
   deprecated: string | null;
 };
@@ -166,6 +168,7 @@ export function createLibrariesCatalogRepository(
           notes: libraries.notes,
           createdAt: libraries.createdAt,
           updatedAt: libraries.updatedAt,
+          ecosystem: libraries.ecosystem,
           latestVersion: libraries.latestVersion,
           deprecated: libraries.deprecated,
           projectsCount: count(projects.id),
@@ -234,6 +237,7 @@ export function createLibrariesCatalogRepository(
         .select({
           libraryId: projectLibraries.libraryId,
           version: projectLibraries.version,
+          ecosystem: libraries.ecosystem,
           latestVersion: libraries.latestVersion,
           deprecated: libraries.deprecated,
         })
