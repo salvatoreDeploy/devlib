@@ -801,7 +801,7 @@ describe("ProjectDetailPage", () => {
         await screen.findByText("1 biblioteca verificada agora"),
       ).not.toBeNull();
       expect(
-        screen.getByText("1 falhou: left-pad (pacote não encontrado no npm)"),
+        screen.getByText("1 falhou: left-pad (pacote não encontrado)"),
       ).not.toBeNull();
     });
 
@@ -819,7 +819,7 @@ describe("ProjectDetailPage", () => {
 
       expect(
         await screen.findByText(
-          "Nenhuma biblioteca vinculada ao npm neste projeto.",
+          "Nenhuma biblioteca vinculada a um pacote neste projeto.",
         ),
       ).not.toBeNull();
     });

@@ -7,7 +7,9 @@ import {
 
 describe("installCommands", () => {
   it("sem complementares: só o npm i do pacote vinculado", () => {
-    expect(installCommands("drizzle-orm", [])).toEqual({
+    expect(
+      installCommands({ ecosystem: "npm", name: "drizzle-orm" }, []),
+    ).toEqual({
       dependencies: "npm i drizzle-orm",
       devDependencies: null,
     });
@@ -15,7 +17,7 @@ describe("installCommands", () => {
 
   it("junta os de produção no npm i e os dev num npm i -D, na ordem da lista", () => {
     expect(
-      installCommands("drizzle-orm", [
+      installCommands({ ecosystem: "npm", name: "drizzle-orm" }, [
         { packageName: "pg", dev: false },
         { packageName: "drizzle-kit", dev: true },
         { packageName: "dotenv", dev: false },
@@ -29,10 +31,19 @@ describe("installCommands", () => {
 
   it("só dev: o pacote vinculado continua sozinho no npm i", () => {
     expect(
-      installCommands("vitest", [{ packageName: "@vitest/ui", dev: true }]),
+      installCommands({ ecosystem: "npm", name: "vitest" }, [
+        { packageName: "@vitest/ui", dev: true },
+      ]),
     ).toEqual({
       dependencies: "npm i vitest",
       devDependencies: "npm i -D @vitest/ui",
+    });
+  });
+
+  it("PyPI: pip install do pacote vinculado", () => {
+    expect(installCommands({ ecosystem: "pypi", name: "django" }, [])).toEqual({
+      dependencies: "pip install django",
+      devDependencies: null,
     });
   });
 });
@@ -66,7 +77,11 @@ describe("pendingPeerSuggestions", () => {
 
   it("tira os peers que já estão na lista, mantendo a ordem do npm", () => {
     expect(
-      pendingPeerSuggestions(peers, [{ packageName: "react", dev: false }], "x"),
+      pendingPeerSuggestions(
+        peers,
+        [{ packageName: "react", dev: false }],
+        "x",
+      ),
     ).toEqual([peers[1], peers[2]]);
   });
 

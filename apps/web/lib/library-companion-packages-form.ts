@@ -1,5 +1,6 @@
 import type {
   LibraryCompanionPackage,
+  LibraryPackage,
   LibraryPeerDependency,
 } from "./api/libraries";
 
@@ -11,11 +12,16 @@ export type LibraryCompanionPackagesFormValues = {
 };
 
 // "Instalação" do detalhe: produção junto com o pacote vinculado; dev numa
-// segunda linha (null sem nenhum dev). Ordem da lista salva
+// segunda linha (null sem nenhum dev). Ordem da lista salva. No PyPI, só o
+// pacote: complementares são do npm
 export function installCommands(
-  packageName: string,
+  pkg: Pick<LibraryPackage, "ecosystem" | "name">,
   companions: LibraryCompanionPackage[],
 ): { dependencies: string; devDependencies: string | null } {
+  if (pkg.ecosystem === "pypi") {
+    return { dependencies: `pip install ${pkg.name}`, devDependencies: null };
+  }
+
   const names = (dev: boolean) =>
     companions
       .filter((companion) => companion.dev === dev)
@@ -23,7 +29,7 @@ export function installCommands(
   const dev = names(true);
 
   return {
-    dependencies: ["npm i", packageName, ...names(false)].join(" "),
+    dependencies: ["npm i", pkg.name, ...names(false)].join(" "),
     devDependencies: dev.length > 0 ? ["npm i -D", ...dev].join(" ") : null,
   };
 }

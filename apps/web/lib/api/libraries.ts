@@ -16,6 +16,9 @@ export type Library = {
   updatedAt: string;
 };
 
+// registries em que uma biblioteca pode ser vinculada
+export type PackageEcosystem = "npm" | "pypi";
+
 // peer da versão mais recente no npm — sugestão de pacote complementar
 export type LibraryPeerDependency = {
   packageName: string;
@@ -29,7 +32,7 @@ export type LibraryCompanionPackage = { packageName: string; dev: boolean };
 // pacote vinculado no registry + metadados guardados na última verificação
 // (checkedAt null = vinculada pela importação, nunca verificada)
 export type LibraryPackage = {
-  ecosystem: string;
+  ecosystem: PackageEcosystem;
   name: string;
   latestVersion: string | null;
   deprecated: string | null;
@@ -170,11 +173,12 @@ export async function getLibrary(id: string): Promise<LibraryDetail> {
 export async function linkLibraryPackage(
   id: string,
   packageName: string,
+  ecosystem: PackageEcosystem = "npm",
 ): Promise<LibraryDetail> {
   const response = await authenticatedFetch(`/libraries/${id}/package`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ecosystem: "npm", packageName }),
+    body: JSON.stringify({ ecosystem, packageName }),
   });
 
   const body = await response.json();

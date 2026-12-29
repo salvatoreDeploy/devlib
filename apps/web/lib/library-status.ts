@@ -21,12 +21,13 @@ export const LIBRARY_STATUSES: readonly LibraryStatus[] = [
   "deprecated",
 ];
 
-const DEPRECATED = "Pacote depreciado no npm";
+// sem citar o registry: as listagens não dizem se o pacote é do npm ou do PyPI
+const DEPRECATED = "Pacote depreciado";
 
 const REASONS: Record<RefreshFailureReason, string> = {
-  notFound: "pacote não encontrado no npm",
-  unavailable: "npm indisponível",
-  invalidName: "nome inválido para o npm",
+  notFound: "pacote não encontrado",
+  unavailable: "registry indisponível",
+  invalidName: "nome de pacote inválido",
   unlinked: "desvinculada durante a verificação",
 };
 
@@ -120,7 +121,7 @@ export function refreshReportMessages(report: RefreshProjectLibrariesReport): {
 } {
   if (report.items.length === 0) {
     return {
-      summary: "Nenhuma biblioteca vinculada ao npm neste projeto.",
+      summary: "Nenhuma biblioteca vinculada a um pacote neste projeto.",
       failures: null,
     };
   }

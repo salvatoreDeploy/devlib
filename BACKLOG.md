@@ -225,7 +225,7 @@ Fica para depois do MVP (v1.1+):
 - [ ] Provider PyPI (consulta por nome exato) (api + web)
   > A API JSON do PyPI só consulta por nome exato (a busca XML-RPC foi desligada) — sem busca/autopreenchimento por termo. O import de `requirements.txt` fica fora: é a task seguinte.
   - [x] API: provider PyPI (`pypi.org/pypi/<nome>/json`) e `ecosystem: "pypi"` aceito no vínculo/verificação
-  - [ ] API: status por associação entende versões do Python (`==4.2.1`, `~=4.2`, `>=4.2,<5`, `5.2`) em bibliotecas PyPI, com a mesma regra por major
+  - [x] API: status por associação entende versões do Python (`==4.2.1`, `~=4.2`, `>=4.2,<5`, `5.2`) em bibliotecas PyPI, com a mesma regra por major
   - [ ] Web: "Vincular" e "Instalação" (`pip install <pacote>`) com PyPI
 - [ ] Importar bibliotecas de um `requirements.txt` para o projeto (api + web)
   > Depende do "Provider PyPI". Mesmo fluxo do `package.json`: parse no web, prévia via `dryRun`, vínculo sem buscar metadados. O `name` é único no catálogo e o mesmo nome pode existir nos dois ecossistemas (ex: `redis`): a importação procura primeiro pelo pacote vinculado; se o nome já é de uma biblioteca de outro ecossistema, cria `<nome> (PyPI)`. Fora de escopo: `pyproject.toml`, `Pipfile`, lockfiles, seguir `-r outro.txt`, instalar de URL/git/caminho local, guardar extras e marcadores de ambiente.

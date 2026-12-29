@@ -49,6 +49,7 @@ import {
   getLibraryProjects,
   GetLibraryProjectsError,
   type LibraryCompanionPackage,
+  type LibraryPackage,
   type LibraryDetail,
   type LibraryProject,
 } from "../lib/api/libraries";
@@ -219,7 +220,7 @@ function LibraryDetailContent({
       {/* só com vínculo: sem pacote não há o que instalar */}
       {library.package && (
         <LibraryInstallSection
-          packageName={library.package.name}
+          pkg={library.package}
           companionPackages={library.companionPackages ?? []}
         />
       )}
@@ -554,15 +555,15 @@ function AssociateProjectSection({
 }
 
 // pacote vinculado + complementares de produção numa linha; dev numa segunda
-// (`npm i -D`), só quando houver algum
+// (`npm i -D`), só quando houver algum. No PyPI, `pip install <pacote>`
 function LibraryInstallSection({
-  packageName,
+  pkg,
   companionPackages,
 }: {
-  packageName: string;
+  pkg: LibraryPackage;
   companionPackages: LibraryCompanionPackage[];
 }) {
-  const commands = installCommands(packageName, companionPackages);
+  const commands = installCommands(pkg, companionPackages);
   return (
     <div className="flex flex-col gap-[7px]">
       <h3 className="text-[12.5px] font-medium text-secondary-foreground">

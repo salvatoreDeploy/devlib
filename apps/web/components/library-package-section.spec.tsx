@@ -87,6 +87,16 @@ describe("LibraryPackageSection", () => {
       expect(screen.queryByText("Depreciada")).toBeNull();
     });
 
+    it("vinculada ao PyPI, o título do bloco é 'Pacote PyPI'", () => {
+      renderSection({
+        ...base,
+        package: { ...pkg, ecosystem: "pypi", name: "django" },
+      });
+
+      expect(screen.getByText("Pacote PyPI")).not.toBeNull();
+      expect(screen.queryByText("Pacote npm")).toBeNull();
+    });
+
     it("sem licença nem links, não mostra a linha vazia", () => {
       renderSection({
         ...base,
@@ -199,9 +209,7 @@ describe("LibraryPackageSection", () => {
     const unlinked = { ...base, name: "tailwind css", package: null };
 
     function packageInput() {
-      return screen.getByLabelText(
-        /nome do pacote no npm/i,
-      ) as HTMLInputElement;
+      return screen.getByLabelText(/nome do pacote/i) as HTMLInputElement;
     }
 
     it("explica que não está vinculada e sugere o nome da biblioteca no campo", () => {
@@ -233,6 +241,7 @@ describe("LibraryPackageSection", () => {
         expect(linkLibraryPackage).toHaveBeenCalledWith(
           "library-1",
           "tailwindcss",
+          "npm",
         );
       });
       await waitFor(() => {
@@ -242,6 +251,70 @@ describe("LibraryPackageSection", () => {
       });
       expect(invalidateSpy).toHaveBeenCalledWith({
         queryKey: ["libraries-catalog"],
+      });
+    });
+
+    it("oferece npm (padrão) e PyPI, e o botão acompanha a escolha", async () => {
+      const user = userEvent.setup();
+      renderSection(unlinked);
+
+      expect(screen.getByText("Pacote")).not.toBeNull();
+      const npm = screen.getByRole("radio", { name: "npm" });
+      const pypi = screen.getByRole("radio", { name: "PyPI" });
+      expect((npm as HTMLInputElement).checked).toBe(true);
+
+      await user.click(pypi);
+
+      expect((pypi as HTMLInputElement).checked).toBe(true);
+      expect(
+        screen.getByRole("button", { name: "Vincular ao PyPI" }),
+      ).not.toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Vincular ao npm" }),
+      ).toBeNull();
+      // trocar de registry não mexe no nome digitado
+      expect(packageInput().value).toBe("tailwind css");
+    });
+
+    it("'Vincular ao PyPI' envia o ecossistema pypi", async () => {
+      vi.mocked(linkLibraryPackage).mockResolvedValue({
+        ...unlinked,
+        package: { ...pkg, ecosystem: "pypi", name: "django" },
+      });
+      const user = userEvent.setup();
+      renderSection(unlinked);
+
+      await user.click(screen.getByRole("radio", { name: "PyPI" }));
+      await user.clear(packageInput());
+      await user.type(packageInput(), "django");
+      await user.click(
+        screen.getByRole("button", { name: "Vincular ao PyPI" }),
+      );
+
+      await waitFor(() => {
+        expect(linkLibraryPackage).toHaveBeenCalledWith(
+          "library-1",
+          "django",
+          "pypi",
+        );
+      });
+    });
+
+    it("trocar de registry limpa o erro da tentativa anterior", async () => {
+      vi.mocked(linkLibraryPackage).mockRejectedValue(
+        new LinkLibraryPackageError('Pacote "django" não encontrado no npm'),
+      );
+      const user = userEvent.setup();
+      renderSection(unlinked);
+
+      await user.click(screen.getByRole("button", { name: "Vincular ao npm" }));
+      await screen.findByText('Pacote "django" não encontrado no npm');
+      await user.click(screen.getByRole("radio", { name: "PyPI" }));
+
+      await waitFor(() => {
+        expect(
+          screen.queryByText('Pacote "django" não encontrado no npm'),
+        ).toBeNull();
       });
     });
 
