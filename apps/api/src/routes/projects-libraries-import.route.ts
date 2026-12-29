@@ -2,7 +2,9 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { createDb, getDatabaseUrl } from "@devlib/db";
 import {
+  IMPORT_ECOSYSTEMS,
   importLibrariesToProject,
+  importPackageName,
   ProjectLibrariesImportConflictError,
   ProjectNotFoundError,
   type ImportLibrariesRepository,
@@ -30,7 +32,7 @@ const importItemSchema = z.object({
     .min(1)
     .max(214)
     .describe(
-      "Nome da biblioteca (ex: `react`). Comparado de forma exata com o catálogo, após remover espaços nas pontas.",
+      "Nome do pacote (ex: `react`). Procura primeiro a biblioteca já vinculada a ele e depois a de mesmo nome (comparação exata, após remover espaços nas pontas; no PyPI, também pelo nome normalizado).",
     ),
   version: z
     .string()
@@ -43,35 +45,43 @@ const importItemSchema = z.object({
     ),
 });
 
-const importBodySchema = z.object({
-  items: z
-    .array(importItemSchema)
-    .min(1)
-    .max(IMPORT_MAX_ITEMS)
-    .superRefine((items, ctx) => {
-      const seen = new Set<string>();
-      for (const [index, item] of items.entries()) {
-        if (seen.has(item.name)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: [index, "name"],
-            message: `Biblioteca "${item.name}" repetida na lista`,
-          });
-          return;
-        }
-        seen.add(item.name);
+const importBodySchema = z
+  .object({
+    items: z
+      .array(importItemSchema)
+      .min(1)
+      .max(IMPORT_MAX_ITEMS)
+      .describe(
+        `Lista genérica de bibliotecas a importar (1 a ${IMPORT_MAX_ITEMS}, nomes únicos — no PyPI, grafias do mesmo pacote contam como repetidas).`,
+      ),
+    ecosystem: z
+      .enum(IMPORT_ECOSYSTEMS)
+      .default("npm")
+      .describe(
+        "Registry dos pacotes da lista: `npm` (padrão, ex: `package.json`) ou `pypi` (ex: `requirements.txt`).",
+      ),
+    dryRun: z
+      .boolean()
+      .default(false)
+      .describe(
+        "true: só classifica cada item, sem gravar nada (prévia). false (padrão): aplica tudo numa transação.",
+      ),
+  })
+  .superRefine(({ items, ecosystem }, ctx) => {
+    const seen = new Set<string>();
+    for (const [index, item] of items.entries()) {
+      const packageName = importPackageName(ecosystem, item.name);
+      if (seen.has(packageName)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["items", index, "name"],
+          message: `Biblioteca "${item.name}" repetida na lista`,
+        });
+        return;
       }
-    })
-    .describe(
-      `Lista genérica de bibliotecas a importar (1 a ${IMPORT_MAX_ITEMS}, nomes únicos).`,
-    ),
-  dryRun: z
-    .boolean()
-    .default(false)
-    .describe(
-      "true: só classifica cada item, sem gravar nada (prévia). false (padrão): aplica tudo numa transação.",
-    ),
-});
+      seen.add(packageName);
+    }
+  });
 
 const importActionSchema = z
   .enum(["create", "associate", "updateVersion", "unchanged"])
@@ -90,13 +100,18 @@ const importReportSchema = z.object({
       linkPackage: z
         .number()
         .describe(
-          "Quantos itens vinculam (ou vincularam) a biblioteca ao npm.",
+          "Quantos itens vinculam (ou vincularam) a biblioteca ao pacote.",
         ),
     })
-    .describe("Quantidade de itens por ação e de vínculos com o npm."),
+    .describe("Quantidade de itens por ação e de vínculos com o registry."),
   items: z.array(
     z.object({
-      name: z.string().describe("Nome da biblioteca."),
+      name: z.string().describe("Nome do item, como veio na lista."),
+      libraryName: z
+        .string()
+        .describe(
+          "Nome da biblioteca no catálogo. Difere de `name` quando o pacote já está vinculado a uma biblioteca de outro nome ou quando o nome é de outro ecossistema (ex: `redis (PyPI)`).",
+        ),
       version: z
         .string()
         .nullable()
@@ -117,7 +132,7 @@ const importReportSchema = z.object({
       linkPackage: z
         .boolean()
         .describe(
-          'true: a biblioteca é (no dryRun, será) vinculada ao pacote npm de mesmo nome, sem buscar metadados (`package.checkedAt` fica null até o "Verificar"). false: já tinha vínculo, o nome não é um nome npm válido ou o pacote já pertence a outra biblioteca.',
+          'true: a biblioteca é (no dryRun, será) vinculada ao pacote do item no `ecosystem` informado, sem buscar metadados (`package.checkedAt` fica null até o "Verificar"). false: já tinha vínculo ou o nome não é um nome de pacote válido.',
         ),
     }),
   ),
@@ -174,7 +189,7 @@ export const projectsLibrariesImportRoute: FastifyPluginAsyncZod<
         tags: ["Projects"],
         summary: "Importa uma lista de bibliotecas para o projeto",
         description:
-          "Recebe uma lista genérica `{ name, version? }[]` (ex: gerada a partir de um `package.json` pelo web) e, por item: cria a biblioteca no catálogo se não existir (sem categoria), associa ao projeto se ainda não estiver associada, ou atualiza a versão da associação existente. Também vincula ao npm, pelo nome do item e sem consultar o registry, as bibliotecas que cria e as existentes sem vínculo (exceto nome npm inválido ou pacote já vinculado a outra biblioteca). Com `dryRun: true` só devolve a classificação, sem gravar nada; sem `dryRun`, aplica tudo numa única transação (ou nada) e devolve o mesmo relatório. Responde 404 se o projeto não existir ou não pertencer ao usuário autenticado, e 409 se outra requisição alterar o catálogo/projeto no meio da importação.",
+          "Recebe uma lista genérica `{ name, version? }[]` (ex: gerada pelo web a partir de um `package.json`, com `ecosystem` `npm`, ou de um `requirements.txt`, com `pypi`) e, por item: cria a biblioteca no catálogo se não existir (sem categoria), associa ao projeto se ainda não estiver associada, ou atualiza a versão da associação existente. Também vincula ao registry informado, pelo nome do item e sem consultá-lo, as bibliotecas que cria e as existentes sem vínculo (exceto nome de pacote inválido). Biblioteca já vinculada ao pacote é usada mesmo com outro nome; se o nome é de uma biblioteca do outro ecossistema, usa ou cria `<nome> (PyPI)`/`<nome> (npm)`. Com `dryRun: true` só devolve a classificação, sem gravar nada; sem `dryRun`, aplica tudo numa única transação (ou nada) e devolve o mesmo relatório. Responde 404 se o projeto não existir ou não pertencer ao usuário autenticado, e 409 se outra requisição alterar o catálogo/projeto no meio da importação.",
         security: [{ bearerAuth: [] }],
         params: projectParamsSchema,
         body: importBodySchema,
@@ -198,6 +213,7 @@ export const projectsLibrariesImportRoute: FastifyPluginAsyncZod<
           {
             userId: request.user.id,
             projectId: request.params.id,
+            ecosystem: request.body.ecosystem,
             items: request.body.items,
             dryRun: request.body.dryRun,
           },
