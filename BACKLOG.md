@@ -227,22 +227,29 @@ Fica para depois do MVP (v1.1+):
   - [x] API: provider PyPI (`pypi.org/pypi/<nome>/json`) e `ecosystem: "pypi"` aceito no vínculo/verificação
   - [x] API: status por associação entende versões do Python (`==4.2.1`, `~=4.2`, `>=4.2,<5`, `5.2`) em bibliotecas PyPI, com a mesma regra por major
   - [x] Web: "Vincular" e "Instalação" (`pip install <pacote>`) com PyPI
-- [ ] Importar bibliotecas de um `requirements.txt` para o projeto (api + web)
+- [x] Importar bibliotecas de um `requirements.txt` para o projeto (api + web)
   > Depende do "Provider PyPI". Mesmo fluxo do `package.json`: parse no web, prévia via `dryRun`, vínculo sem buscar metadados. O `name` é único no catálogo e o mesmo nome pode existir nos dois ecossistemas (ex: `redis`): a importação procura primeiro pelo pacote vinculado; se o nome já é de uma biblioteca de outro ecossistema, cria `<nome> (PyPI)`. Fora de escopo: `pyproject.toml`, `Pipfile`, lockfiles, seguir `-r outro.txt`, instalar de URL/git/caminho local, guardar extras e marcadores de ambiente.
   - [x] API: `POST /projects/:id/libraries/import` aceita `ecosystem` (`npm` por padrão, ou `pypi`), com a regra de nome repetido entre ecossistemas no `dryRun` e na gravação
   - [x] Web: parser de `requirements.txt` (nome + versão; ignora comentários, extras e marcadores; lista as linhas não suportadas em vez de falhar), puro e coberto por spec
-  - [ ] Web: drawer de importação aceita `requirements.txt` além do `package.json` (arquivo ou texto colado); desenhado antes no `.pen`
+  - [x] Web: drawer de importação aceita `requirements.txt` além do `package.json` (arquivo ou texto colado); desenhado antes no `.pen`
 
 ## Sprint 7 — Landing pública e Blog (pós-MVP)
 
-> Adicionado em 2026-09-08 a partir das telas "Presentation" e "Public Blog" do `devlib_design.pen` — páginas públicas (sem autenticação), fora do escopo do MVP atual. Duas decisões em aberto antes de implementar a primeira subtask: (1) hoje `/` é o hub autenticado (Home) — decidir a rota real da landing pública sem colidir com ela; (2) fonte de conteúdo do blog (devemos contruir um CMS integrado a nosso sistema, markdown no repo, tabela no banco).
+> Adicionado em 2026-09-08 a partir das telas "Presentation" e "Public Blog" do `devlib_design.pen` — páginas públicas (sem autenticação), fora do escopo do MVP atual. Decidido em 2026-12-29 (ver `docs/DECISIONS.md`): (1) a landing fica em `/` pra quem não tem sessão, e quem tem continua vendo a Home; (2) os artigos do blog são arquivos markdown no repositório.
 
 - [ ] Decidir rota da landing pública e fonte de conteúdo do blog — antes de implementar
+- [ ] Tela de cadastro `/register` (web)
+  > Antes da landing: "Criar conta" e "Começar agora" levam pra cá, e o link do login já aponta pra ela, mas a tela não existe (404). A API (`POST /auth/register`) está pronta. Referência: "Create Account Screen" do `.pen`, só com os campos que a API aceita.
+  - [ ] Web: formulário de cadastro, com erro de email já usado e entrada na conta ao terminar
 - [ ] Landing page pública (web)
-  - [ ] Web: tela pública (Presentation Screen) — hero, cards de features, sem sessão
+  > Fora da primeira versão: os números do hero (seriam fictícios) e os links pra Métricas e API (telas que não existem).
+  - [ ] Web: tela pública (Presentation Screen) — hero, cards de features, em `/` pra quem não tem sessão (hoje vai pro login)
   - [ ] Web: header/nav públicos (sem ProfileButton)
-- [ ] Blog público (api + web)
-  - [ ] Web: tela de listagem do blog (Public Blog Screen)
+- [ ] Blog público (web)
+  > Fora da primeira versão: newsletter e "Mais lidos" (exigem envio de e-mail e contagem de acessos).
+  - [ ] Web: leitura dos artigos em markdown do repositório (título, resumo, categoria, data, tempo de leitura)
+  - [ ] Web: tela de listagem do blog (Public Blog Screen) em `/blog`, com busca, categorias e link no nav público
+  - [ ] Web: página do artigo `/blog/[slug]`; desenhada antes no `.pen`
 
 ## Sprint 8 — Métricas (pós-MVP)
 
@@ -264,7 +271,8 @@ Fica para depois do MVP (v1.1+):
 
 _Achados durante o desenvolvimento que não bloqueiam a subtask em andamento, mas precisam de uma subtask própria depois. Não remover daqui sem resolver ou mover pra dentro de um sprint._
 
-- [ ] Web: não existe fluxo de logout em nenhuma tela — usuário não tem como encerrar a sessão manualmente hoje, só esperando o access token expirar (15 min) ou limpando o `localStorage` à mão. Adicionar logout nas telas que precisam dele (provavelmente um botão/menu visível nas telas protegidas, chamando `clearTokens()` e redirecionando pra `/login`) — ver `docs/FRONTEND.md` se já existe um padrão de header/nav previsto pro protótipo antes de desenhar um novo.
+- [x] Web: não existe fluxo de logout em nenhuma tela — usuário não tem como encerrar a sessão manualmente hoje, só esperando o access token expirar (15 min) ou limpando o `localStorage` à mão. Adicionar logout nas telas que precisam dele (provavelmente um botão/menu visível nas telas protegidas, chamando `clearTokens()` e redirecionando pra `/login`) — ver `docs/FRONTEND.md` se já existe um padrão de header/nav previsto pro protótipo antes de desenhar um novo. **Resolvido**: "Sair da conta" no menu do perfil (`components/profile-menu.tsx`), presente no `Header` das telas protegidas; conferido em 2026-12-29.
+- [ ] Web/API: "esqueci minha senha" no login aponta pra `/forgot-password`, que não existe (404), e a API não tem rota de redefinição. Achado em 2026-12-29 ao planejar a Sprint 7. Decidir no plano: implementar a redefinição (exige envio de e-mail, que o projeto não tem) ou tirar o link até lá.
 - [ ] Web/API: feed de atividade real nos cards de projeto (Home `/` e `/projects`) — o footer "você criou/atualizou o projeto X atrás" do `ProjectCard` (fiel ao "Project Card" do `devlib_design.pen`) hoje é mockado a partir de `createdAt`/`updatedAt` do próprio projeto (ator sempre "você", ação inferida por `createdAt === updatedAt`), não um evento real. Precisa de uma tabela de eventos/activity (quem fez o quê, quando — ex: adicionar/remover biblioteca, editar projeto) pra virar dado de verdade; o campo "quem" só faz sentido de fato com multiusuário (pós-MVP). Mesma lacuna afeta a "Atividade de bibliotecas" do `.pen` (Dashboard, já fora de escopo — ver `docs/FRONTEND.md`).
 - [ ] Docker: containers `web` e `api` rodam como `root` e deixam arquivos root-owned nos bind mounts do host — nenhum dos dois Dockerfiles define `USER`, então tudo que o processo escreve dentro de pastas bind-mounted (`.:/app` no `docker-compose.yml`) fica com dono `root:root`. Sintoma já ocorrido (2026-09-05): depois de `docker compose up -d` (web), `npm run dev` nativo falha com `EACCES: permission denied, unlink '.../.next/server/app-paths-manifest.json'`, porque o Next.js não consegue reescrever o próprio cache. O mesmo vale pra avatares enviados com a API no Docker (`apps/api/uploads/avatars`). Contorno atual, sem `sudo`: `docker run --rm -v <repo>/apps/web:/app -w /app alpine rm -rf .next` (repetir a cada troca Docker → nativo); detectar com `find <repo> -not -user $(whoami) -not -path "*/node_modules/*"`. **Abordagem em aberto, decidir no plano antes de implementar**: (a) `USER node` nos Dockerfiles — o usuário `node` da `node:20-alpine` tem UID 1000, igual ao do host atual, mas exige `chown` de `/app` e do volume anônimo `/app/node_modules` (criado como root pelo `npm ci`); (b) `user: "${UID:-1000}:${GID:-1000}"` no `docker-compose.yml` — portável pra outro UID, mesmo cuidado com `node_modules`; (c) volume anônimo pra `/app/apps/web/.next` — some o conflito do cache, mas não resolve os uploads da API. Qualquer opção não pode quebrar o hot reload nem o fluxo `docker compose up -d --build` + `npm run docker:clean`.
 - [ ] API: `PATCH /libraries/:id` não aceita `null` em `categoryId`/`notes`, nem `PATCH /projects/:id` em `description` — hoje não dá pra remover a categoria global nem apagar as notas de uma biblioteca, nem apagar a descrição de um projeto, só trocar (campo vazio não é enviado; os drawers de edição avisam). Achado em 2026-11-13 ao levar a edição pro drawer de detalhe, que avisa a limitação no formulário. Resolver: aceitar `null` nesses campos (zod `.nullable()`, service gravando `null`) e, no web, opção "Sem categoria" no select + notas/descrição vazias enviadas como `null`.
