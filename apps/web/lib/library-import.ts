@@ -1,7 +1,7 @@
-// Regras puras da prévia de importação de package.json: cruza o que o parser
-// leu com a classificação do dryRun (POST /projects/:id/libraries/import) e
+// Regras puras da prévia de importação (package.json ou requirements.txt):
+// cruza o que o parser leu com a classificação do dryRun (POST /projects/:id/libraries/import) e
 // monta o request final a partir do que o usuário marcou/escolheu no drawer.
-import type { PackageJsonDependency } from "./package-json";
+import type { DependencySource } from "./package-json";
 import type {
   ImportAction,
   ImportItemInput,
@@ -12,7 +12,15 @@ import type {
 // mesmo limite da rota da API
 export const IMPORT_MAX_ITEMS = 500;
 
-export type PreviewRow = PackageJsonDependency & { preview: ImportReportItem };
+// o que os dois parsers têm em comum; dev/conflict só existem no package.json
+export type ImportDependency = {
+  name: string;
+  version?: string;
+  dev?: boolean;
+  conflict?: Partial<Record<DependencySource, string>>;
+};
+
+export type PreviewRow = ImportDependency & { preview: ImportReportItem };
 
 export type ImportPlan = {
   items: ImportItemInput[];
@@ -26,7 +34,7 @@ export type ImportPlan = {
 // linha em conflito vai sem versão: o dryRun só precisa dizer se a lib existe
 // e qual versão está gravada; a versão final é escolha do usuário
 export function toDryRunItems(
-  dependencies: PackageJsonDependency[],
+  dependencies: ImportDependency[],
 ): ImportItemInput[] {
   return dependencies.map(({ name, version, conflict }) =>
     version !== undefined && !conflict ? { name, version } : { name },
@@ -34,7 +42,7 @@ export function toDryRunItems(
 }
 
 export function buildPreviewRows(
-  dependencies: PackageJsonDependency[],
+  dependencies: ImportDependency[],
   report: ImportReport,
 ): PreviewRow[] {
   const byName = new Map(report.items.map((item) => [item.name, item]));
@@ -100,9 +108,7 @@ export function buildImportPlan(
     }
 
     const version = row.conflict ? choice : row.version;
-    plan.items.push(
-      version ? { name: row.name, version } : { name: row.name },
-    );
+    plan.items.push(version ? { name: row.name, version } : { name: row.name });
     plan.summary[action] += 1;
   }
 

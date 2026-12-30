@@ -6,7 +6,7 @@ import {
   resolveAction,
   toDryRunItems,
   type PreviewRow,
-} from "./package-json-import";
+} from "./library-import";
 import type { PackageJsonDependency } from "./package-json";
 import type { ImportReport, ImportReportItem } from "./api/projects";
 
@@ -36,6 +36,7 @@ function item(
 ): ImportReportItem {
   return {
     name,
+    libraryName: name,
     version: null,
     action,
     libraryId: action === "create" ? null : `library-${name}`,
@@ -101,6 +102,41 @@ describe("buildPreviewRows", () => {
       version: "^18.3.1",
       preview: { previousVersion: "^18.2.0" },
     });
+  });
+});
+
+describe("itens do requirements.txt", () => {
+  const requirements = [
+    { name: "django", version: "==5.1.4" },
+    { name: "redis" },
+    { name: "requests", version: "==2.32.3" },
+  ];
+  const pypiReport: ImportReport = {
+    dryRun: true,
+    summary: { create: 1, associate: 1, updateVersion: 0, unchanged: 1 },
+    items: [
+      item("django", "associate", { version: "==5.1.4" }),
+      item("redis", "create", { libraryName: "redis (PyPI)" }),
+      item("requests", "unchanged", {
+        version: "==2.32.3",
+        previousVersion: "==2.32.3",
+      }),
+    ],
+  };
+
+  it("passam pelo mesmo fluxo; o envio usa o nome do arquivo, não o do catálogo", () => {
+    expect(toDryRunItems(requirements)).toEqual(requirements);
+
+    const rows = buildPreviewRows(requirements, pypiReport);
+    expect(rows[1].preview.libraryName).toBe("redis (PyPI)");
+
+    const plan = buildImportPlan(rows, new Set(["django", "redis"]), {});
+    expect(plan.items).toEqual([
+      { name: "django", version: "==5.1.4" },
+      { name: "redis" },
+    ]);
+    expect(plan.summary).toEqual({ create: 1, associate: 1, updateVersion: 0 });
+    expect(plan.unchanged).toBe(1);
   });
 });
 

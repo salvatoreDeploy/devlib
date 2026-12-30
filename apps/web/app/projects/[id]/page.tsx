@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { CreateLibraryDrawer } from "@/components/create-library-drawer";
 import { ProjectTabs } from "@/components/project-tabs";
 import { EditProjectLibraryDrawer } from "@/components/edit-project-library-drawer";
-import { ImportPackageJsonDrawer } from "@/components/import-package-json-drawer";
+import { ImportLibrariesDrawer } from "@/components/import-libraries-drawer";
 import { LibraryStatusBadge } from "@/components/library-status-badge";
 import { ListPagination } from "@/components/list-pagination";
 import { ProjectLibrariesToolbar } from "@/components/project-libraries-toolbar";
@@ -229,7 +229,7 @@ export default function ProjectDetailPage() {
           </Button>
           <Button variant="outline" onClick={() => setIsImportOpen(true)}>
             <Upload aria-hidden="true" />
-            Importar package.json
+            Importar bibliotecas
           </Button>
           {librariesQuery.data && librariesQuery.data.length > 0 && (
             <Button
@@ -401,7 +401,7 @@ export default function ProjectDetailPage() {
         project={{ id, name: project.name }}
       />
 
-      <ImportPackageJsonDrawer
+      <ImportLibrariesDrawer
         projectId={id}
         projectName={project.name}
         open={isImportOpen}

@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ImportPackageJsonDrawer } from "./import-package-json-drawer";
+import { ImportLibrariesDrawer } from "./import-libraries-drawer";
 import {
   importProjectLibraries,
   ImportProjectLibrariesError,
@@ -45,6 +45,7 @@ function item(
 ): ImportReportItem {
   return {
     name,
+    libraryName: name,
     version: null,
     action,
     libraryId: action === "create" ? null : `library-${name}`,
@@ -99,7 +100,7 @@ function renderDrawer(open = true) {
   const onOpenChange = vi.fn();
   render(
     <QueryClientProvider client={queryClient}>
-      <ImportPackageJsonDrawer
+      <ImportLibrariesDrawer
         projectId="project-1"
         projectName="DevLib"
         open={open}
@@ -113,7 +114,7 @@ function renderDrawer(open = true) {
 type User = ReturnType<typeof userEvent.setup>;
 
 async function pasteAndPreview(user: User, text = packageJson) {
-  await user.click(screen.getByRole("tab", { name: /colar json/i }));
+  await user.click(screen.getByRole("tab", { name: /colar texto/i }));
   const textarea = screen.getByRole("textbox", {
     name: /conteúdo do package\.json/i,
   });
@@ -128,7 +129,7 @@ async function goToPreview(user: User) {
   await screen.findByRole("group", { name: "dependencies" });
 }
 
-describe("ImportPackageJsonDrawer", () => {
+describe("ImportLibrariesDrawer", () => {
   beforeEach(() => {
     vi.mocked(importProjectLibraries).mockReset();
   });
@@ -136,14 +137,14 @@ describe("ImportPackageJsonDrawer", () => {
   it("não renderiza o conteúdo fechado", () => {
     renderDrawer(false);
 
-    expect(screen.queryByText("Importar package.json")).toBeNull();
+    expect(screen.queryByText("Importar bibliotecas")).toBeNull();
   });
 
   describe("entrada", () => {
     it("abre na aba Arquivo, com Pré-visualizar desabilitado até ter conteúdo", () => {
       renderDrawer();
 
-      expect(screen.getByText("Importar package.json")).not.toBeNull();
+      expect(screen.getByText("Importar bibliotecas")).not.toBeNull();
       expect(
         screen
           .getByRole("tab", { name: /arquivo/i })
@@ -164,14 +165,15 @@ describe("ImportPackageJsonDrawer", () => {
       renderDrawer();
 
       await user.upload(
-        screen.getByLabelText(/arquivo package\.json/i),
-        new File([packageJson], "package.json", { type: "application/json" }),
+        screen.getByLabelText(/arquivo de dependências/i),
+        new File([packageJson], "meu-app.json", { type: "application/json" }),
       );
-      expect(await screen.findByText("package.json")).not.toBeNull();
+      expect(await screen.findByText("meu-app.json")).not.toBeNull();
       await user.click(screen.getByRole("button", { name: /pré-visualizar/i }));
 
       await waitFor(() => {
         expect(importProjectLibraries).toHaveBeenCalledWith("project-1", {
+          ecosystem: "npm",
           items: [
             { name: "next", version: "15.0.3" },
             { name: "react", version: "^18.3.1" },
@@ -191,14 +193,14 @@ describe("ImportPackageJsonDrawer", () => {
       fireEvent.drop(screen.getByText(/arraste o package\.json/i), {
         dataTransfer: {
           files: [
-            new File([packageJson], "package.json", {
+            new File([packageJson], "meu-app.json", {
               type: "application/json",
             }),
           ],
         },
       });
 
-      expect(await screen.findByText("package.json")).not.toBeNull();
+      expect(await screen.findByText("meu-app.json")).not.toBeNull();
       expect(
         (
           screen.getByRole("button", {
@@ -404,6 +406,7 @@ describe("ImportPackageJsonDrawer", () => {
       await user.click(screen.getByRole("button", { name: /importar 5/i }));
 
       expect(importProjectLibraries).toHaveBeenLastCalledWith("project-1", {
+        ecosystem: "npm",
         items: [
           { name: "next", version: "15.0.3" },
           { name: "react", version: "^18.3.1" },
@@ -453,6 +456,246 @@ describe("ImportPackageJsonDrawer", () => {
 
       expect(
         await screen.findByText(/2 já estavam no projeto com a mesma versão/i),
+      ).not.toBeNull();
+    });
+  });
+
+  describe("requirements.txt", () => {
+    const requirementsTxt = [
+      "# web",
+      "django==5.1.4",
+      "pydantic>=2.9,<3",
+      "redis==5.2.1",
+      "-r requirements-dev.txt",
+      "git+https://github.com/acme/auth.git",
+    ].join("\n");
+
+    const pypiItems = [
+      { name: "django", version: "==5.1.4" },
+      { name: "pydantic", version: ">=2.9,<3" },
+      { name: "redis", version: "==5.2.1" },
+    ];
+
+    const pypiPreview: ImportReport = {
+      dryRun: true,
+      summary: { create: 1, associate: 1, updateVersion: 1, unchanged: 0 },
+      items: [
+        item("django", "associate", { version: "==5.1.4" }),
+        item("pydantic", "updateVersion", {
+          version: ">=2.9,<3",
+          previousVersion: ">=1.10,<2",
+        }),
+        item("redis", "create", {
+          version: "==5.2.1",
+          libraryName: "redis (PyPI)",
+        }),
+      ],
+    };
+
+    function formatRadio(name: string) {
+      return screen.getByRole("radio", { name }) as HTMLInputElement;
+    }
+
+    async function pasteRequirements(user: User, text = requirementsTxt) {
+      await user.click(formatRadio("requirements.txt"));
+      await user.click(screen.getByRole("tab", { name: /colar texto/i }));
+      await user.click(
+        screen.getByRole("textbox", {
+          name: /conteúdo do requirements\.txt/i,
+        }),
+      );
+      await user.paste(text);
+      await user.click(screen.getByRole("button", { name: /pré-visualizar/i }));
+    }
+
+    async function goToRequirementsPreview(user: User) {
+      vi.mocked(importProjectLibraries).mockResolvedValueOnce(pypiPreview);
+      await pasteRequirements(user);
+      return screen.findByRole("group", { name: "requirements.txt" });
+    }
+
+    it("package.json é o formato padrão; escolher requirements.txt muda os textos da entrada", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+
+      expect(formatRadio("package.json").checked).toBe(true);
+      expect(screen.getByText(/arraste o package\.json/i)).not.toBeNull();
+
+      await user.click(formatRadio("requirements.txt"));
+
+      expect(formatRadio("requirements.txt").checked).toBe(true);
+      expect(screen.getByText(/arraste o requirements\.txt/i)).not.toBeNull();
+      expect(screen.queryByText(/lemos dependencies/i)).toBeNull();
+    });
+
+    it("arrastar um .txt troca o formato sozinho e a prévia vai como pypi", async () => {
+      const user = userEvent.setup();
+      vi.mocked(importProjectLibraries).mockResolvedValueOnce(pypiPreview);
+      renderDrawer();
+
+      fireEvent.drop(screen.getByText(/arraste o package\.json/i), {
+        dataTransfer: {
+          files: [new File([requirementsTxt], "requirements-prod.TXT")],
+        },
+      });
+
+      expect(await screen.findByText("requirements-prod.TXT")).not.toBeNull();
+      expect(formatRadio("requirements.txt").checked).toBe(true);
+
+      await user.click(screen.getByRole("button", { name: /pré-visualizar/i }));
+      await waitFor(() => {
+        expect(importProjectLibraries).toHaveBeenCalledWith("project-1", {
+          ecosystem: "pypi",
+          items: pypiItems,
+          dryRun: true,
+        });
+      });
+    });
+
+    it("escolher um .json volta para o formato package.json", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+      await user.click(formatRadio("requirements.txt"));
+
+      await user.upload(
+        screen.getByLabelText(/arquivo de dependências/i),
+        new File([packageJson], "package.json", { type: "application/json" }),
+      );
+
+      await waitFor(() =>
+        expect(formatRadio("package.json").checked).toBe(true),
+      );
+    });
+
+    it("trocar o formato na mão descarta o arquivo escolhido e mantém o texto colado", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+      await user.upload(
+        screen.getByLabelText(/arquivo de dependências/i),
+        new File([packageJson], "app.json", { type: "application/json" }),
+      );
+      expect(await screen.findByText("app.json")).not.toBeNull();
+      await user.click(screen.getByRole("tab", { name: /colar texto/i }));
+      await user.click(screen.getByRole("textbox"));
+      await user.paste("django==5.1.4");
+
+      await user.click(formatRadio("requirements.txt"));
+
+      expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+        "django==5.1.4",
+      );
+      await user.click(screen.getByRole("tab", { name: /arquivo/i }));
+      expect(screen.queryByText("app.json")).toBeNull();
+    });
+
+    it("trocar o formato limpa o erro da tentativa anterior", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+      await pasteAndPreview(user, "django==5.1.4");
+      expect(await screen.findByRole("alert")).not.toBeNull();
+
+      await user.click(formatRadio("requirements.txt"));
+
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("sem nenhuma biblioteca no texto mostra o erro do parser e não chama a API", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+
+      await pasteRequirements(user, "-r base.txt");
+
+      expect((await screen.findByRole("alert")).textContent).toMatch(
+        /nenhuma biblioteca encontrada no requirements\.txt/i,
+      );
+      expect(importProjectLibraries).not.toHaveBeenCalled();
+    });
+
+    it("mais de 500 bibliotecas é recusado citando o requirements.txt", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+
+      await pasteRequirements(
+        user,
+        Array.from({ length: 501 }, (_, i) => `lib-${i}==1.0`).join("\n"),
+      );
+
+      expect((await screen.findByRole("alert")).textContent).toMatch(
+        /requirements\.txt tem 501 .*500/i,
+      );
+      expect(importProjectLibraries).not.toHaveBeenCalled();
+    });
+
+    it("prévia num grupo só, com o nome do catálogo quando é diferente do arquivo", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+      const group = await goToRequirementsPreview(user);
+
+      expect(within(group).getByText("django")).not.toBeNull();
+      expect(within(group).getByText("era >=1.10,<2")).not.toBeNull();
+      expect(within(group).getByText("redis")).not.toBeNull();
+      expect(within(group).getAllByText(/^como /)).toHaveLength(1);
+      expect(within(group).getByText("como redis (PyPI)")).not.toBeNull();
+      expect(screen.queryByRole("group", { name: "dependencies" })).toBeNull();
+    });
+
+    it("prévia lista as linhas que não serão importadas, com número e motivo", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+      await goToRequirementsPreview(user);
+
+      const lines = within(
+        screen.getByRole("group", { name: /2 linhas não serão importadas/i }),
+      ).getAllByRole("listitem");
+
+      expect(lines).toHaveLength(2);
+      expect(lines[0].textContent).toMatch(
+        /5.*-r requirements-dev\.txt.*referência a outro arquivo/,
+      );
+      expect(lines[1].textContent).toMatch(
+        /6.*git\+https:.*instalação por URL, git ou caminho local/,
+      );
+    });
+
+    it("sem linhas não suportadas, o aviso não aparece na prévia nem no relatório", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+      vi.mocked(importProjectLibraries)
+        .mockResolvedValueOnce(pypiPreview)
+        .mockResolvedValueOnce({ ...pypiPreview, dryRun: false });
+
+      await pasteRequirements(
+        user,
+        "django==5.1.4\npydantic>=2.9,<3\nredis==5.2.1",
+      );
+      await screen.findByRole("group", { name: "requirements.txt" });
+      expect(screen.queryByText(/não serão importadas/i)).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: /importar 3/i }));
+      await screen.findByText("Importação concluída");
+      expect(screen.queryByText(/do requirements\.txt/i)).toBeNull();
+    });
+
+    it("importa como pypi e o relatório usa o nome do catálogo e cita as linhas de fora", async () => {
+      const user = userEvent.setup();
+      renderDrawer();
+      await goToRequirementsPreview(user);
+      vi.mocked(importProjectLibraries).mockResolvedValueOnce({
+        ...pypiPreview,
+        dryRun: false,
+      });
+
+      await user.click(screen.getByRole("button", { name: /importar 3/i }));
+
+      expect(importProjectLibraries).toHaveBeenLastCalledWith("project-1", {
+        ecosystem: "pypi",
+        items: pypiItems,
+        dryRun: false,
+      });
+      expect(await screen.findByText("Importação concluída")).not.toBeNull();
+      expect(screen.getByText("redis (PyPI)")).not.toBeNull();
+      expect(
+        screen.getByText("2 linhas do requirements.txt não foram importadas."),
       ).not.toBeNull();
     });
   });
