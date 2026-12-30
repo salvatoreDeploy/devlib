@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 // Tabs em pílula (docs/FRONTEND.md, Active Tab / Inactive Tab do .pen):
 // ativa com fundo chip-alt e borda border-strong, inativa transparente
-// em text-faint. Usado dentro de drawers (ex: "Importar package.json").
+// em text-faint. Usado dentro de drawers (ex: "Importar bibliotecas").
 
 const Tabs = TabsPrimitive.Root;
 

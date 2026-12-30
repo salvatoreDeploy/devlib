@@ -1,4 +1,5 @@
 import { authenticatedFetch } from "./http-client";
+import type { PackageEcosystem } from "./libraries";
 
 export type LibraryStatus = "up_to_date" | "outdated" | "deprecated";
 
@@ -259,12 +260,16 @@ export type ImportAction = "create" | "associate" | "updateVersion" | "unchanged
 export type ImportItemInput = { name: string; version?: string };
 
 export type ImportProjectLibrariesInput = {
+  ecosystem: PackageEcosystem;
   items: ImportItemInput[];
   dryRun?: boolean;
 };
 
 export type ImportReportItem = {
   name: string;
+  // nome no catálogo — difere do item quando o pacote já é de outra biblioteca
+  // ou o nome é de outro ecossistema ("redis (PyPI)")
+  libraryName: string;
   // versão informada no item (null quando omitida)
   version: string | null;
   action: ImportAction;

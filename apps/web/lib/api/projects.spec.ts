@@ -538,6 +538,7 @@ describe("importProjectLibraries", () => {
     items: [
       {
         name: "fastify",
+        libraryName: "fastify",
         version: "^5.0.0",
         action: "create",
         libraryId: null,
@@ -546,13 +547,14 @@ describe("importProjectLibraries", () => {
     ],
   };
 
-  it("envia POST com items e dryRun e retorna o relatório", async () => {
+  it("envia POST com ecosystem, items e dryRun e retorna o relatório", async () => {
     vi.mocked(authenticatedFetch).mockResolvedValue({
       ok: true,
       json: () => Promise.resolve(report),
     } as Response);
 
     const result = await importProjectLibraries("project-1", {
+      ecosystem: "npm",
       items: [{ name: "fastify", version: "^5.0.0" }, { name: "react" }],
       dryRun: true,
     });
@@ -564,6 +566,7 @@ describe("importProjectLibraries", () => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ecosystem: "npm",
           items: [{ name: "fastify", version: "^5.0.0" }, { name: "react" }],
           dryRun: true,
         }),
@@ -583,6 +586,7 @@ describe("importProjectLibraries", () => {
 
     const call = () =>
       importProjectLibraries("project-1", {
+        ecosystem: "npm",
         items: [{ name: "fastify" }],
         dryRun: false,
       });
@@ -598,7 +602,7 @@ describe("importProjectLibraries", () => {
     } as Response);
 
     await expect(
-      importProjectLibraries("project-1", { items: [{ name: "x" }] }),
+      importProjectLibraries("project-1", { ecosystem: "npm", items: [{ name: "x" }] }),
     ).rejects.toThrow("Não foi possível importar as bibliotecas");
   });
 });

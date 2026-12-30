@@ -230,7 +230,7 @@ Fica para depois do MVP (v1.1+):
 - [ ] Importar bibliotecas de um `requirements.txt` para o projeto (api + web)
   > Depende do "Provider PyPI". Mesmo fluxo do `package.json`: parse no web, prévia via `dryRun`, vínculo sem buscar metadados. O `name` é único no catálogo e o mesmo nome pode existir nos dois ecossistemas (ex: `redis`): a importação procura primeiro pelo pacote vinculado; se o nome já é de uma biblioteca de outro ecossistema, cria `<nome> (PyPI)`. Fora de escopo: `pyproject.toml`, `Pipfile`, lockfiles, seguir `-r outro.txt`, instalar de URL/git/caminho local, guardar extras e marcadores de ambiente.
   - [x] API: `POST /projects/:id/libraries/import` aceita `ecosystem` (`npm` por padrão, ou `pypi`), com a regra de nome repetido entre ecossistemas no `dryRun` e na gravação
-  - [ ] Web: parser de `requirements.txt` (nome + versão; ignora comentários, extras e marcadores; lista as linhas não suportadas em vez de falhar), puro e coberto por spec
+  - [x] Web: parser de `requirements.txt` (nome + versão; ignora comentários, extras e marcadores; lista as linhas não suportadas em vez de falhar), puro e coberto por spec
   - [ ] Web: drawer de importação aceita `requirements.txt` além do `package.json` (arquivo ou texto colado); desenhado antes no `.pen`
 
 ## Sprint 7 — Landing pública e Blog (pós-MVP)

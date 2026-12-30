@@ -31,7 +31,12 @@ import {
   type ImportItemInput,
   type ImportReport,
 } from "../lib/api/projects";
-import { parsePackageJson, type DependencySource } from "../lib/package-json";
+import type { PackageEcosystem } from "../lib/api/libraries";
+import { parsePackageJson } from "../lib/package-json";
+import {
+  parseRequirementsTxt,
+  type UnsupportedRequirement,
+} from "../lib/requirements-txt";
 import {
   buildImportPlan,
   buildPreviewRows,
@@ -39,22 +44,23 @@ import {
   isSelectable,
   resolveAction,
   toDryRunItems,
+  type ImportDependency,
   type PreviewRow,
-} from "../lib/package-json-import";
+} from "../lib/library-import";
 
-type ImportPackageJsonDrawerProps = {
+type ImportLibrariesDrawerProps = {
   projectId: string;
   projectName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
 
-export function ImportPackageJsonDrawer({
+export function ImportLibrariesDrawer({
   projectId,
   projectName,
   open,
   onOpenChange,
-}: ImportPackageJsonDrawerProps) {
+}: ImportLibrariesDrawerProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent>
@@ -66,6 +72,66 @@ export function ImportPackageJsonDrawer({
         />
       </SheetContent>
     </Sheet>
+  );
+}
+
+type ParseResult =
+  | {
+      ok: true;
+      items: ImportDependency[];
+      unsupported: UnsupportedRequirement[];
+    }
+  | { ok: false; error: string };
+
+type PreviewGroup = {
+  title: string;
+  includes: (row: PreviewRow) => boolean;
+};
+
+type ImportFormat = "package.json" | "requirements.txt";
+
+const FORMATS: Record<
+  ImportFormat,
+  {
+    ecosystem: PackageEcosystem;
+    extension: string;
+    parse: (text: string) => ParseResult;
+    placeholder: string;
+    hint: string;
+    groups: PreviewGroup[];
+  }
+> = {
+  "package.json": {
+    ecosystem: "npm",
+    extension: ".json",
+    parse: (text) => {
+      const parsed = parsePackageJson(text);
+      return parsed.ok ? { ...parsed, unsupported: [] } : parsed;
+    },
+    placeholder:
+      '{\n  "dependencies": { ... },\n  "devDependencies": { ... }\n}',
+    hint: "Lemos dependencies e devDependencies. Na próxima etapa você vê o que muda no projeto e escolhe o que importar — nada é gravado antes de confirmar.",
+    groups: [
+      { title: "dependencies", includes: (row) => !row.dev },
+      { title: "devDependencies", includes: (row) => Boolean(row.dev) },
+    ],
+  },
+  "requirements.txt": {
+    ecosystem: "pypi",
+    extension: ".txt",
+    parse: parseRequirementsTxt,
+    placeholder: "django==5.1.4\npydantic>=2.9,<3",
+    hint: "Lemos nome e versão de cada linha; o que não der pra importar aparece na prévia. Na próxima etapa você escolhe o que importar — nada é gravado antes de confirmar.",
+    groups: [{ title: "requirements.txt", includes: () => true }],
+  },
+};
+
+const FORMAT_NAMES = Object.keys(FORMATS) as ImportFormat[];
+
+// undefined = extensão desconhecida: fica o formato já escolhido
+function formatOfFile(fileName: string) {
+  return FORMAT_NAMES.find((name) =>
+    fileName.toLowerCase().endsWith(FORMATS[name].extension),
   );
 }
 
@@ -107,24 +173,28 @@ function ImportFlow({
 }) {
   const queryClient = useQueryClient();
   const [step, setStep] = useState<"input" | "preview" | "report">("input");
+  const [format, setFormat] = useState<ImportFormat>("package.json");
   const [source, setSource] = useState<Source>("file");
   const [file, setFile] = useState<SelectedFile | null>(null);
   const [pasted, setPasted] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
   const [rows, setRows] = useState<PreviewRow[]>([]);
+  const [unsupported, setUnsupported] = useState<UnsupportedRequirement[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [choices, setChoices] = useState<Record<string, string>>({});
   const [report, setReport] = useState<ImportReport | null>(null);
   const [unchangedOutsideRequest, setUnchangedOutsideRequest] = useState(0);
 
+  const { ecosystem, parse, placeholder, hint, groups } = FORMATS[format];
+
   const previewMutation = useMutation({
     mutationFn: (items: ImportItemInput[]) =>
-      importProjectLibraries(projectId, { items, dryRun: true }),
+      importProjectLibraries(projectId, { ecosystem, items, dryRun: true }),
   });
 
   const importMutation = useMutation({
     mutationFn: (items: ImportItemInput[]) =>
-      importProjectLibraries(projectId, { items, dryRun: false }),
+      importProjectLibraries(projectId, { ecosystem, items, dryRun: false }),
     onSuccess: (result) => {
       queryClient.invalidateQueries({
         queryKey: ["project-libraries", projectId],
@@ -152,6 +222,7 @@ function ImportFlow({
     previewMutation.reset();
     try {
       const fileText = await readFileText(chosen);
+      setFormat(formatOfFile(chosen.name) ?? format);
       setFile({ name: chosen.name, size: chosen.size, text: fileText });
     } catch {
       setFile(null);
@@ -159,18 +230,27 @@ function ImportFlow({
     }
   }
 
+  // o arquivo escolhido é do outro formato; o texto colado pode ter vindo antes
+  // da escolha, então fica
+  function changeFormat(next: ImportFormat) {
+    setFormat(next);
+    setFile(null);
+    setInputError(null);
+    previewMutation.reset();
+  }
+
   function handlePreview() {
     setInputError(null);
     previewMutation.reset();
 
-    const parsed = parsePackageJson(text);
+    const parsed = parse(text);
     if (!parsed.ok) {
       setInputError(parsed.error);
       return;
     }
     if (parsed.items.length > IMPORT_MAX_ITEMS) {
       setInputError(
-        `O package.json tem ${parsed.items.length} dependências — o limite por importação é ${IMPORT_MAX_ITEMS}.`,
+        `O ${format} tem ${parsed.items.length} dependências — o limite por importação é ${IMPORT_MAX_ITEMS}.`,
       );
       return;
     }
@@ -179,6 +259,7 @@ function ImportFlow({
       onSuccess: (dryRun) => {
         const previewRows = buildPreviewRows(parsed.items, dryRun);
         setRows(previewRows);
+        setUnsupported(parsed.unsupported);
         // tudo que dá pra importar vem marcado, inclusive as devDependencies
         setSelected(
           new Set(previewRows.filter(isSelectable).map((row) => row.name)),
@@ -201,6 +282,8 @@ function ImportFlow({
     return (
       <ReportStep
         report={report}
+        format={format}
+        unsupportedCount={unsupported.length}
         projectName={projectName}
         unchanged={report.summary.unchanged + unchangedOutsideRequest}
         onClose={onClose}
@@ -213,6 +296,8 @@ function ImportFlow({
       <PreviewStep
         projectName={projectName}
         rows={rows}
+        groups={groups}
+        unsupported={unsupported}
         selected={selected}
         choices={choices}
         plan={plan}
@@ -247,12 +332,37 @@ function ImportFlow({
   return (
     <div className="flex h-full flex-col gap-4.5">
       <SheetHeader>
-        <SheetTitle>Importar package.json</SheetTitle>
+        <SheetTitle>Importar bibliotecas</SheetTitle>
         <SheetDescription>
-          Traga para {projectName} as dependências de um package.json — você
-          confere cada uma antes de importar.
+          Traga para {projectName} as dependências de um package.json ou
+          requirements.txt — você confere cada uma antes de importar.
         </SheetDescription>
       </SheetHeader>
+
+      <div
+        role="radiogroup"
+        aria-label="Formato"
+        className="flex items-center gap-4"
+      >
+        {FORMAT_NAMES.map((name) => (
+          <label
+            key={name}
+            className="flex cursor-pointer items-center gap-2 text-[12.5px] text-secondary-foreground"
+          >
+            <input
+              type="radio"
+              name="import-format"
+              value={name}
+              checked={format === name}
+              // a prévia em andamento é do formato atual
+              disabled={previewMutation.isPending}
+              onChange={() => changeFormat(name)}
+              className="size-[13px] accent-primary"
+            />
+            {name}
+          </label>
+        ))}
+      </div>
 
       <Tabs
         value={source}
@@ -270,13 +380,13 @@ function ImportFlow({
           </TabsTrigger>
           <TabsTrigger value="paste">
             <ClipboardPaste aria-hidden="true" />
-            Colar JSON
+            Colar texto
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="file" className="flex flex-col gap-3">
           <label
-            htmlFor="import-package-json-file"
+            htmlFor="import-libraries-file"
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               event.preventDefault();
@@ -289,19 +399,23 @@ function ImportFlow({
               aria-hidden="true"
             />
             <span className="text-[13px] font-medium text-secondary-foreground">
-              Arraste o package.json ou clique para escolher
+              Arraste o {format} ou clique para escolher
             </span>
             <span className="text-xs text-text-faint">
-              apenas .json — lido no navegador
+              .json ou .txt — lido no navegador
             </span>
           </label>
           <input
-            id="import-package-json-file"
+            id="import-libraries-file"
             type="file"
-            accept=".json,application/json"
-            aria-label="Arquivo package.json"
+            accept=".json,application/json,.txt,text/plain"
+            aria-label="Arquivo de dependências"
             className="sr-only"
-            onChange={(event) => loadFile(event.target.files?.[0])}
+            onChange={(event) => {
+              loadFile(event.target.files?.[0]);
+              // permite escolher de novo o mesmo arquivo depois de descartado
+              event.target.value = "";
+            }}
           />
           {file && (
             <div className="flex items-center gap-2.5 rounded-[8px] border border-border px-3 py-2.5">
@@ -321,16 +435,14 @@ function ImportFlow({
 
         <TabsContent value="paste">
           <textarea
-            aria-label="Conteúdo do package.json"
+            aria-label={`Conteúdo do ${format}`}
             value={pasted}
             onChange={(event) => {
               setPasted(event.target.value);
               setInputError(null);
             }}
             spellCheck={false}
-            placeholder={
-              '{\n  "dependencies": { ... },\n  "devDependencies": { ... }\n}'
-            }
+            placeholder={placeholder}
             aria-invalid={error ? true : undefined}
             className="h-[260px] w-full resize-none rounded-[8px] border border-input bg-surface-input p-3 font-mono text-[12px] leading-[1.55] text-muted-foreground outline-none placeholder:text-text-ghost aria-invalid:border-destructive"
           />
@@ -346,11 +458,7 @@ function ImportFlow({
           {error}
         </p>
       ) : (
-        <p className="text-xs leading-normal text-text-faint">
-          Lemos dependencies e devDependencies. Na próxima etapa você vê o que
-          muda no projeto e escolhe o que importar — nada é gravado antes de
-          confirmar.
-        </p>
+        <p className="text-xs leading-normal text-text-faint">{hint}</p>
       )}
 
       <SheetFooter>
@@ -411,14 +519,11 @@ function ActionBadge({
   );
 }
 
-const GROUPS: { title: DependencySource; dev: boolean }[] = [
-  { title: "dependencies", dev: false },
-  { title: "devDependencies", dev: true },
-];
-
 type PreviewStepProps = {
   projectName: string;
   rows: PreviewRow[];
+  groups: PreviewGroup[];
+  unsupported: UnsupportedRequirement[];
   selected: ReadonlySet<string>;
   choices: Record<string, string>;
   plan: ReturnType<typeof buildImportPlan>;
@@ -433,6 +538,8 @@ type PreviewStepProps = {
 function PreviewStep({
   projectName,
   rows,
+  groups,
+  unsupported,
   selected,
   choices,
   plan,
@@ -461,7 +568,7 @@ function PreviewStep({
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
       <SheetHeader>
-        <SheetTitle>Importar package.json</SheetTitle>
+        <SheetTitle>Importar bibliotecas</SheetTitle>
         <SheetDescription>
           Confira o que muda em {projectName}. Nada foi gravado ainda.
         </SheetDescription>
@@ -495,8 +602,8 @@ function PreviewStep({
       </div>
 
       <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
-        {GROUPS.map(({ title, dev }) => {
-          const groupRows = rows.filter((row) => row.dev === dev);
+        {groups.map(({ title, includes }) => {
+          const groupRows = rows.filter(includes);
           if (groupRows.length === 0) {
             return null;
           }
@@ -553,6 +660,7 @@ function PreviewStep({
             </div>
           );
         })}
+        {unsupported.length > 0 && <UnsupportedLines lines={unsupported} />}
       </div>
 
       {error && (
@@ -589,6 +697,44 @@ function PreviewStep({
           {isImporting ? "importando..." : `Importar ${total}`}
         </Button>
       </SheetFooter>
+    </div>
+  );
+}
+
+function UnsupportedLines({ lines }: { lines: UnsupportedRequirement[] }) {
+  const title = plural(
+    lines.length,
+    "linha não será importada",
+    "linhas não serão importadas",
+  );
+
+  return (
+    <div role="group" aria-label={title} className="flex flex-col gap-2">
+      <p className="flex items-center gap-1.75 px-3 text-xs text-warn">
+        <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+        {title}
+      </p>
+      <ul className="rounded-[8px] border border-border">
+        {lines.map(({ line, text, reason }) => (
+          <li
+            key={line}
+            className="flex gap-2.5 border-b border-border-row px-3 py-2.5 last:border-b-0"
+          >
+            <span className="min-w-[15px] shrink-0 text-right font-mono text-[11.5px] leading-4 text-text-fainter">
+              {line}
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span
+                title={text}
+                className="truncate font-mono text-xs text-muted-foreground"
+              >
+                {text}
+              </span>
+              <span className="text-[11.5px] text-text-faint">{reason}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -657,6 +803,11 @@ function PreviewRowItem({
               {sub.text}
             </span>
           )}
+          {row.preview.libraryName !== row.name && (
+            <span className="truncate font-mono text-[11.5px] text-text-fainter">
+              como {row.preview.libraryName}
+            </span>
+          )}
         </div>
         <span className="w-[66px] shrink-0 truncate text-right font-mono text-xs text-muted-foreground">
           {version || "—"}
@@ -699,11 +850,15 @@ function PreviewRowItem({
 
 function ReportStep({
   report,
+  format,
+  unsupportedCount,
   projectName,
   unchanged,
   onClose,
 }: {
   report: ImportReport;
+  format: ImportFormat;
+  unsupportedCount: number;
   projectName: string;
   unchanged: number;
   onClose: () => void;
@@ -764,12 +919,23 @@ function ReportStep({
         ))}
       </div>
 
-      {unchanged > 0 && (
-        <p className="text-[12.5px] text-text-faint">
-          {unchanged === 1
-            ? "1 já estava no projeto com a mesma versão."
-            : `${unchanged} já estavam no projeto com a mesma versão.`}
-        </p>
+      {(unchanged > 0 || unsupportedCount > 0) && (
+        <div className="text-[12.5px] leading-normal text-text-faint">
+          {unchanged > 0 && (
+            <p>
+              {unchanged === 1
+                ? "1 já estava no projeto com a mesma versão."
+                : `${unchanged} já estavam no projeto com a mesma versão.`}
+            </p>
+          )}
+          {unsupportedCount > 0 && (
+            <p>
+              {unsupportedCount === 1
+                ? `1 linha do ${format} não foi importada.`
+                : `${unsupportedCount} linhas do ${format} não foram importadas.`}
+            </p>
+          )}
+        </div>
       )}
 
       {changed.length > 0 && (
@@ -783,7 +949,7 @@ function ReportStep({
               >
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="truncate text-[13px] font-medium text-foreground">
-                    {item.name}
+                    {item.libraryName}
                   </span>
                   {action === "updateVersion" && (
                     <span className="font-mono text-[11.5px] text-text-fainter">
