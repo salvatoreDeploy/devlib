@@ -276,6 +276,15 @@ Viewport inteira, flex centralizado, padding 40px, coluna **420px**, gap 26px, *
 
 Sem mudança pendente nesta subtask — já bate com o `.pen`.
 
+### Cadastro — `/register`
+
+"Create Account Screen" do `.pen`, em duas colunas:
+
+1. **Painel de apresentação** (520px, 420px entre 1024px e 1280px, escondido abaixo de 1024px): bg `surface-subtle`, borda direita `border`, padding 56px. Marca no topo e, centralizados na altura, rótulo mono 11px `accent`, título 32px/700, parágrafo 15px e lista de recursos 13.5px com check de 12px num círculo de 18px `accent-bg`.
+2. **Card do formulário** (até 520px, padding 22px, raio 11px, bg `surface`, borda `border`): H1 "Criar conta" 26px/700, descrição 13.5px `text-faint`, campos com label visível, "já tem conta? **entrar**" à esquerda e Primary Button "Criar conta" (ícone `Check`) à direita. Senha e confirmação lado a lado, empilhadas abaixo de 640px. Com o painel escondido, a marca aparece acima do card.
+
+**Adaptação pro nosso escopo**: só e-mail, senha e confirmar senha. Nome, usuário, organização, função, stack, dados iniciais e termos ficam de fora, porque `POST /auth/register` não os aceita. No painel, saem o item da API no CI (Sprint 9) e o quadro de dados sugeridos, e "Alertas de versões" vira "Status de versões", porque não há alertas.
+
 ### App shell (header + tab bar) — layout compartilhado
 
 **Header** `18px 40px`, sem borda inferior: marca 22×22 + "D" + badge `BETA` — "/" (`checkbox-border`) — quando dentro de um projeto, marca do projeto (avatar iniciais) + nome + `ChevronDown`. Direita: nome + e-mail do usuário autenticado, avatar circular com iniciais, `ChevronDown` (abre o Profile Dropdown).
@@ -392,7 +401,6 @@ Especificadas no `.pen`, mas não fazem parte deste sprint — consultar o `.pen
 
 - **Métricas** (`Sprint 8`) e **Developers** (`Sprint 9`) — tabs desabilitadas por enquanto.
 - **Presentation** e **Public Blog** (`Sprint 7`) — páginas públicas: landing em `/` pra quem não tem sessão, blog em `/blog`, também com link no `Header` de quem tem sessão, com artigos vindos da API e escritos no painel `/admin` (telas do painel e do artigo ainda não desenhadas no `.pen`). Ver `docs/DECISIONS.md`, "Landing em `/`..." e "Artigos do blog no banco...".
-- **Create Account** (`Sprint 7`) — tela de cadastro `/register`, ainda não implementada no web; só com os campos que `POST /auth/register` aceita.
 
 ## Interações e comportamento
 

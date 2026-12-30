@@ -3,12 +3,19 @@ export type LoginInput = {
   password: string;
 };
 
+export type RegisterInput = {
+  email: string;
+  password: string;
+};
+
 export type LoginTokens = {
   accessToken: string;
   refreshToken: string;
 };
 
 export class LoginError extends Error {}
+export class RegisterError extends Error {}
+export class EmailInUseError extends RegisterError {}
 export class RefreshSessionError extends Error {}
 export class LogoutError extends Error {}
 
@@ -29,6 +36,26 @@ export async function login(input: LoginInput): Promise<LoginTokens> {
   }
 
   return body;
+}
+
+// POST /auth/register não devolve tokens: quem chama faz login em seguida.
+export async function registerAccount(input: RegisterInput): Promise<void> {
+  const response = await fetch(
+    `${process.env.NEXT_PUBLIC_API_URL}/auth/register`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+
+  if (!response.ok) {
+    const body = await response.json();
+    const message = body.error ?? "Não foi possível criar a conta";
+    throw response.status === 409
+      ? new EmailInUseError(message)
+      : new RegisterError(message);
+  }
 }
 
 // fetch cru de propósito: passar por authenticatedFetch recursaria (ele chama refreshSession no 401).

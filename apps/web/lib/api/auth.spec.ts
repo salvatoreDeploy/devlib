@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  EmailInUseError,
   login,
   LoginError,
   logout,
   LogoutError,
   refreshSession,
   RefreshSessionError,
+  registerAccount,
+  RegisterError,
 } from "./auth";
 
 describe("login", () => {
@@ -175,5 +178,76 @@ describe("logout", () => {
     await expect(logout("refresh-token")).rejects.toThrow(
       "Não foi possível encerrar a sessão",
     );
+  });
+});
+
+describe("registerAccount", () => {
+  const input = { email: "ana@example.com", password: "senha1234" };
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:3333");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("envia email e senha e não lança quando a API responde 201", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 201,
+        json: async () => ({
+          id: "user-id",
+          email: input.email,
+          createdAt: "2026-12-30T00:00:00.000Z",
+        }),
+      }),
+    );
+
+    await expect(registerAccount(input)).resolves.toBeUndefined();
+
+    expect(fetch).toHaveBeenCalledWith(
+      "http://localhost:3333/auth/register",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          "Content-Type": "application/json",
+        }),
+        body: JSON.stringify(input),
+      }),
+    );
+  });
+
+  it("lança EmailInUseError quando a API responde 409", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => ({ error: "Email já está em uso: ana@example.com" }),
+      }),
+    );
+
+    await expect(registerAccount(input)).rejects.toThrow(EmailInUseError);
+  });
+
+  it("lança RegisterError com a mensagem da API nos outros erros", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        json: async () => ({ error: "Erro interno do servidor" }),
+      }),
+    );
+
+    const error = await registerAccount(input).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(RegisterError);
+    expect(error).not.toBeInstanceOf(EmailInUseError);
+    expect((error as Error).message).toBe("Erro interno do servidor");
   });
 });
