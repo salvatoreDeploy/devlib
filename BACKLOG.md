@@ -233,23 +233,37 @@ Fica para depois do MVP (v1.1+):
   - [x] Web: parser de `requirements.txt` (nome + versão; ignora comentários, extras e marcadores; lista as linhas não suportadas em vez de falhar), puro e coberto por spec
   - [x] Web: drawer de importação aceita `requirements.txt` além do `package.json` (arquivo ou texto colado); desenhado antes no `.pen`
 
-## Sprint 7 — Landing pública e Blog (pós-MVP)
+## Sprint 7 — Landing pública, Blog e painel de conteúdo (pós-MVP)
 
-> Adicionado em 2026-09-08 a partir das telas "Presentation" e "Public Blog" do `devlib_design.pen` — páginas públicas (sem autenticação), fora do escopo do MVP atual. Decidido em 2026-12-29 (ver `docs/DECISIONS.md`): (1) a landing fica em `/` pra quem não tem sessão, e quem tem continua vendo a Home; (2) os artigos do blog são arquivos markdown no repositório.
+> Adicionado em 2026-09-08 a partir das telas "Presentation" e "Public Blog" do `devlib_design.pen`. Decidido em 2026-12-29 (ver `docs/DECISIONS.md`): (1) a landing fica em `/` pra quem não tem sessão, e quem tem continua vendo a Home; (2) os artigos ficam no banco e são publicados por um painel em `/admin`, porque outras pessoas vão publicar (substitui o markdown no repositório, decidido no mesmo dia); (3) papéis `user`, `author` (só os próprios artigos) e `admin` (tudo).
+> Fora de escopo: CRM/contatos, newsletter, "Mais lidos", comentários, convite por e-mail, revisão antes de publicar, agendamento, histórico de versões e upload de imagens (só por URL).
 
-- [ ] Decidir rota da landing pública e fonte de conteúdo do blog — antes de implementar
+- [x] Decidir rota da landing pública e fonte de conteúdo do blog — antes de implementar
 - [ ] Tela de cadastro `/register` (web)
   > Antes da landing: "Criar conta" e "Começar agora" levam pra cá, e o link do login já aponta pra ela, mas a tela não existe (404). A API (`POST /auth/register`) está pronta. Referência: "Create Account Screen" do `.pen`, só com os campos que a API aceita.
   - [ ] Web: formulário de cadastro, com erro de email já usado e entrada na conta ao terminar
 - [ ] Landing page pública (web)
-  > Fora da primeira versão: os números do hero (seriam fictícios) e os links pra Métricas e API (telas que não existem).
-  - [ ] Web: tela pública (Presentation Screen) — hero, cards de features, em `/` pra quem não tem sessão (hoje vai pro login)
+  > Textos no código nesta etapa; viram o padrão quando a edição pelo painel existir. Fora da primeira versão: os números do hero (seriam fictícios) e os links pra Métricas e API (telas que não existem).
   - [ ] Web: header/nav públicos (sem ProfileButton)
+  - [ ] Web: tela pública (Presentation Screen) — hero, cards de features, em `/` pra quem não tem sessão (hoje vai pro login)
+- [ ] Papéis de usuário (db + api)
+  - [ ] DB/API: papel em `users` (`user` por padrão), devolvido em `GET /users/me`, e comando pra definir o primeiro admin
+  - [ ] API: middleware que exige papel, conferido no banco a cada requisição, e rotas de admin pra listar usuários e trocar o papel (sem deixar o sistema sem admin)
+- [ ] Artigos do blog (db + api)
+  - [ ] DB/API: tabela de artigos (título, slug, resumo, categoria, corpo em markdown, autor, rascunho/publicado) e CRUD em `/admin/articles`, com autor limitado aos próprios
+  - [ ] API: leitura pública, só de publicados — lista com busca, categoria e paginação, e artigo por slug
+- [ ] Painel `/admin` (web)
+  > Telas desenhadas antes no `.pen`. Quem não é `author` nem `admin` não vê o link nem abre as telas.
+  - [ ] Web: área `/admin`, link no menu do perfil e lista de artigos
+  - [ ] Web: criar, editar, pré-visualizar, publicar, despublicar e excluir artigo
+  - [ ] Web: usuários e papéis (só admin)
 - [ ] Blog público (web)
-  > Fora da primeira versão: newsletter e "Mais lidos" (exigem envio de e-mail e contagem de acessos).
-  - [ ] Web: leitura dos artigos em markdown do repositório (título, resumo, categoria, data, tempo de leitura)
-  - [ ] Web: tela de listagem do blog (Public Blog Screen) em `/blog`, com busca, categorias e link no nav público
-  - [ ] Web: página do artigo `/blog/[slug]`; desenhada antes no `.pen`
+  - [ ] Web: tela de listagem (Public Blog Screen) em `/blog`, com busca e categorias
+  - [ ] Web: página do artigo `/blog/[slug]`, com markdown sanitizado; desenhada antes no `.pen`
+  - [ ] Web: link "Blog" no nav público e no `Header` de quem tem sessão; em `/blog`, o header segue a sessão
+- [ ] Edição da landing pelo painel (db + api + web)
+  - [ ] DB/API: textos do hero, botões e cards em campos fixos, com leitura pública e gravação só por admin
+  - [ ] Web: formulário em `/admin/landing`, e a landing usa o conteúdo salvo ou o padrão do código
 
 ## Sprint 8 — Métricas (pós-MVP)
 
