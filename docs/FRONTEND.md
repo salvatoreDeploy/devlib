@@ -285,6 +285,16 @@ Sem mudança pendente nesta subtask — já bate com o `.pen`.
 
 **Adaptação pro nosso escopo**: só e-mail, senha e confirmar senha. Nome, usuário, organização, função, stack, dados iniciais e termos ficam de fora, porque `POST /auth/register` não os aceita. No painel, saem o item da API no CI (Sprint 9) e o quadro de dados sugeridos, e "Alertas de versões" vira "Status de versões", porque não há alertas.
 
+### Header público — landing e blog
+
+`components/public-header.tsx`, a partir do "Presentation Header" do `.pen`; não substitui o `Header` de quem tem sessão. Padding `24px 48px` (20px nas laterais abaixo de 768px), sem borda inferior:
+
+1. Marca (`components/brand.tsx`, a mesma do cadastro): quadrado 28×28, raio 7px, borda 1.5px `accent`, "D" + "devlib.dev" 15px/500. Link pra `/`.
+2. Nav: 13px/500 `text-faint`, gap 22px, hover `text`. "Produto" (`/#produto`, cards de features) e "Bibliotecas" (`/#bibliotecas`, painel de exemplo do hero). Escondido abaixo de 768px, sem menu hambúrguer; em telas muito estreitas (320px), os botões descem pra segunda linha.
+3. Outline Button "Entrar" (`/login`) e Primary Button "Criar conta" (ícone `Plus`, `/register`), gap 9px.
+
+**Adaptação pro nosso escopo**: "Métricas" e "API" ficam de fora até as telas existirem; "Blog" entra com a tela `/blog`. O "Blog Header" do `.pen` põe "Entrar" no meio do nav; aqui ele é sempre o botão à direita, pra landing e blog usarem o mesmo header.
+
 ### App shell (header + tab bar) — layout compartilhado
 
 **Header** `18px 40px`, sem borda inferior: marca 22×22 + "D" + badge `BETA` — "/" (`checkbox-border`) — quando dentro de um projeto, marca do projeto (avatar iniciais) + nome + `ChevronDown`. Direita: nome + e-mail do usuário autenticado, avatar circular com iniciais, `ChevronDown` (abre o Profile Dropdown).
