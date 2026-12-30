@@ -391,8 +391,8 @@ Header da página: "Atualizar perfil" + descrição. Grid: card de foto (360px, 
 Especificadas no `.pen`, mas não fazem parte deste sprint — consultar o `.pen` diretamente via Pencil quando a subtask correspondente for aberta, não implementar antecipadamente:
 
 - **Métricas** (`Sprint 8`) e **Developers** (`Sprint 9`) — tabs desabilitadas por enquanto.
-- **Presentation** e **Public Blog** (`Sprint 7`) — páginas públicas, decisão de rota/fonte de conteúdo ainda em aberto.
-- **Create Account** — tela de cadastro completa (`/register` já existe de forma mais simples; alinhar ao `.pen` só quando isso virar item de backlog).
+- **Presentation** e **Public Blog** (`Sprint 7`) — páginas públicas: landing em `/` pra quem não tem sessão, blog em `/blog` com artigos em markdown (ver `docs/DECISIONS.md`, "Landing em `/`...").
+- **Create Account** (`Sprint 7`) — tela de cadastro `/register`, ainda não implementada no web; só com os campos que `POST /auth/register` aceita.
 
 ## Interações e comportamento
 
