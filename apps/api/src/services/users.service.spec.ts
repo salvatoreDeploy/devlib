@@ -33,6 +33,7 @@ describe("getCurrentUser", () => {
       passwordHash: "hash",
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };
@@ -81,6 +82,7 @@ describe("updateCurrentUser", () => {
       passwordHash,
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };
@@ -110,6 +112,7 @@ describe("updateCurrentUser", () => {
       passwordHash,
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };
@@ -137,6 +140,7 @@ describe("updateCurrentUser", () => {
       passwordHash,
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };
@@ -165,6 +169,7 @@ describe("updateCurrentUser", () => {
       passwordHash,
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };
@@ -190,6 +195,7 @@ describe("updateCurrentUser", () => {
       passwordHash,
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };
@@ -221,6 +227,7 @@ describe("updateCurrentUser", () => {
       passwordHash,
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };
@@ -272,6 +279,7 @@ describe("updateCurrentUserAvatar", () => {
       passwordHash: "hash",
       name: "Ana",
       avatarUrl: "/uploads/avatars/antigo.png",
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };
@@ -309,6 +317,7 @@ describe("updateCurrentUserAvatar", () => {
       passwordHash: "hash",
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };
@@ -336,6 +345,7 @@ describe("updateCurrentUserAvatar", () => {
       passwordHash: "hash",
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };
@@ -378,6 +388,7 @@ describe("updateCurrentUser (corrida, 23505)", () => {
       passwordHash: await argon2.hash("senha1234"),
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-08-29T00:00:00Z"),
       updatedAt: new Date("2026-08-29T00:00:00Z"),
     };

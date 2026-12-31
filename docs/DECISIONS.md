@@ -997,3 +997,10 @@ Como o `ProjectCard` é compartilhado entre `/` e `/projects`, e o `.pen` mostra
 **Decisão**: hook novo `useHasSession`, que devolve `null` enquanto não sabe, e depois `true` ou `false`. Em `null` a página fica vazia. A Home só monta com sessão, então deixou de usar `useRequireAuth`, que continua nas outras telas protegidas. Como a landing só monta depois dessa checagem, ela mesma rola até a âncora da URL (`/#produto`).
 **Alternativas consideradas**: `useRequireAuth` aceitar um modo sem redirecionar — descartado, ele devolve `false` tanto pra "não sei" quanto pra "sem sessão", e a landing piscaria pra quem está logado; mostrar a landing por padrão e trocar pela Home — descartado pelo mesmo motivo.
 **Consequências**: a landing não vem pronta no HTML, como já registrado. Sair da conta e sessão expirada continuam levando pra `/login`, não pra landing.
+
+### 2026-12-31 Papel em `users`: texto com `CHECK`, e primeiro admin por comando
+
+**Contexto**: subtask "DB/API: papel em `users`" (Sprint 7). Os papéis `user`, `author` e `admin` e a conferência no banco a cada requisição foram decididos em 2026-12-29 ("Artigos do blog no banco..."). Plano aprovado pelo usuário.
+**Decisão**: (1) `users.role` é texto com `CHECK`, obrigatório, `user` por padrão, como `libraries.ecosystem`. (2) `role` vai nas três respostas de `/users/me`, porque a tela de perfil guarda no cache a resposta do `PATCH` e da foto no lugar do perfil. (3) Nenhuma rota de `/users/me` altera o papel. (4) `db:make-admin` recebe o e-mail e só promove a admin, mesmo que já exista outro.
+**Alternativas consideradas**: enum do Postgres — descartado, incluir um papel novo exigiria `ALTER TYPE`; admin inicial por variável de ambiente ou "o primeiro cadastrado vira admin" — descartado, um dá poder a quem edita o `.env` sem deixar rastro no banco, o outro a quem chegar primeiro no `/register`; comando que aceita qualquer papel — descartado, isso é das rotas de admin.
+**Consequências**: um papel novo exige mudar `USER_ROLES`, o `CHECK` e uma migration. O comando exige acesso ao servidor. Depois de atualizar o código, é preciso rodar `db:migrate`, senão login e perfil falham.
