@@ -12,6 +12,8 @@ import {
   libraryTags,
   librarySnippets,
   libraryCompanionPackages,
+  articles,
+  ARTICLE_CATEGORIES,
 } from "./schema";
 
 describe("users", () => {
@@ -494,5 +496,62 @@ describe("libraryCompanionPackages (Sprint 6)", () => {
           .join(",") === "library_id,position",
     );
     expect(composite).toBeDefined();
+  });
+});
+
+describe("articles", () => {
+  it("tem as colunas esperadas", () => {
+    expect(Object.keys(getTableColumns(articles)).sort()).toEqual(
+      [
+        "id",
+        "authorId",
+        "title",
+        "slug",
+        "summary",
+        "category",
+        "body",
+        "status",
+        "publishedAt",
+        "createdAt",
+        "updatedAt",
+      ].sort(),
+    );
+  });
+
+  it("nasce como rascunho, com resumo e corpo vazios e sem data de publicação", () => {
+    const columns = getTableColumns(articles);
+
+    expect(columns.status.default).toBe("draft");
+    expect(columns.summary.default).toBe("");
+    expect(columns.body.default).toBe("");
+    expect(columns.publishedAt.notNull).toBe(false);
+  });
+
+  it("slug é único", () => {
+    expect(getTableColumns(articles).slug.isUnique).toBe(true);
+  });
+
+  it("autor com artigos não pode ser apagado (onDelete restrict)", () => {
+    const [authorFk] = getTableConfig(articles).foreignKeys;
+
+    expect(authorFk.reference().foreignTable).toBe(users);
+    expect(authorFk.onDelete).toBe("restrict");
+  });
+
+  it("CHECKs: categoria e situação válidas, e publicado só completo", () => {
+    const { checks } = getTableConfig(articles);
+
+    expect(checks.map((check) => check.name).sort()).toEqual([
+      "articles_category_valid",
+      "articles_published_complete",
+      "articles_status_valid",
+    ]);
+    expect(ARTICLE_CATEGORIES).toEqual([
+      "decisions",
+      "versioning",
+      "security",
+      "guides",
+      "open_source",
+    ]);
   });
 });
