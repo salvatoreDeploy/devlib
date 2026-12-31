@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  PG_CHECK_VIOLATION,
   PG_INVALID_TEXT_REPRESENTATION,
   PG_UNIQUE_VIOLATION,
   pgErrorCode,
@@ -24,7 +25,9 @@ describe("pgErrorCode", () => {
 
   it("devolve undefined quando o erro não tem código do Postgres", () => {
     expect(pgErrorCode(new Error("qualquer"))).toBeUndefined();
-    expect(pgErrorCode(new Error("x", { cause: new Error("y") }))).toBeUndefined();
+    expect(
+      pgErrorCode(new Error("x", { cause: new Error("y") })),
+    ).toBeUndefined();
   });
 
   it("devolve undefined para valores que não são objeto", () => {
@@ -36,5 +39,6 @@ describe("pgErrorCode", () => {
   it("expõe os códigos usados pela API", () => {
     expect(PG_INVALID_TEXT_REPRESENTATION).toBe("22P02");
     expect(PG_UNIQUE_VIOLATION).toBe("23505");
+    expect(PG_CHECK_VIOLATION).toBe("23514");
   });
 });

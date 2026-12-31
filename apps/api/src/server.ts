@@ -165,6 +165,14 @@ import {
   type AdminUsersRouteOptions,
 } from "./routes/admin-users-list.route";
 import { adminUsersRoleUpdateRoute } from "./routes/admin-users-role-update.route";
+import { adminArticlesCreateRoute } from "./routes/admin-articles-create.route";
+import { adminArticlesListRoute } from "./routes/admin-articles-list.route";
+import { adminArticlesGetRoute } from "./routes/admin-articles-get.route";
+import { adminArticlesUpdateRoute } from "./routes/admin-articles-update.route";
+import { adminArticlesPublishRoute } from "./routes/admin-articles-publish.route";
+import { adminArticlesUnpublishRoute } from "./routes/admin-articles-unpublish.route";
+import { adminArticlesDeleteRoute } from "./routes/admin-articles-delete.route";
+import type { AdminArticlesRouteOptions } from "./routes/admin-articles.shared";
 
 export type BuildServerDeps = RegisterRouteOptions &
   LoginRouteOptions &
@@ -203,7 +211,8 @@ export type BuildServerDeps = RegisterRouteOptions &
   UsersMeGetRouteOptions &
   UsersMeUpdateRouteOptions &
   UsersMePhotoRouteOptions &
-  AdminUsersRouteOptions & {
+  AdminUsersRouteOptions &
+  AdminArticlesRouteOptions & {
     corsConfig?: CorsConfig;
     logger?: FastifyServerOptions["logger"];
   };
@@ -279,6 +288,11 @@ export function buildServer(deps: BuildServerDeps = {}) {
           name: "Admin",
           description:
             "Administração, restrita por papel. Quem não tem o papel exigido recebe 403; o papel é lido do banco a cada requisição.",
+        },
+        {
+          name: "Artigos (admin)",
+          description:
+            "Artigos do blog, pra author e admin. O author só alcança os próprios (404 nos de outra pessoa); o admin, os de todos.",
         },
       ],
       components: {
@@ -364,6 +378,13 @@ export function buildServer(deps: BuildServerDeps = {}) {
   app.register(usersMePhotoRoute, deps);
   app.register(adminUsersListRoute, deps);
   app.register(adminUsersRoleUpdateRoute, deps);
+  app.register(adminArticlesCreateRoute, deps);
+  app.register(adminArticlesListRoute, deps);
+  app.register(adminArticlesGetRoute, deps);
+  app.register(adminArticlesUpdateRoute, deps);
+  app.register(adminArticlesPublishRoute, deps);
+  app.register(adminArticlesUnpublishRoute, deps);
+  app.register(adminArticlesDeleteRoute, deps);
 
   return app;
 }

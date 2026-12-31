@@ -5,7 +5,11 @@ import type {
   ArticleRecord,
   ArticlesRepository,
 } from "../repositories/articles.repository";
-import { PG_UNIQUE_VIOLATION, pgErrorCode } from "../repositories/pg-errors";
+import {
+  PG_CHECK_VIOLATION,
+  PG_UNIQUE_VIOLATION,
+  pgErrorCode,
+} from "../repositories/pg-errors";
 import { nextAvailableSlug, slugify } from "./slug";
 
 export type { ArticleListRecord, ArticleRecord, ArticlesRepository };
@@ -210,7 +214,18 @@ async function save(
   articleId: string,
   data: Parameters<ArticlesRepository["updateArticle"]>[1],
 ): Promise<ArticleRecord> {
-  const updated = await repository.updateArticle(articleId, data);
+  let updated: ArticleRecord | undefined;
+  try {
+    updated = await repository.updateArticle(articleId, data);
+  } catch (error) {
+    // corrida: publicaram ou esvaziaram o artigo entre a leitura e a gravação.
+    // Categoria e situação já chegam válidas, então o CHECK violado só pode
+    // ser o de publicado incompleto
+    if (pgErrorCode(error) === PG_CHECK_VIOLATION) {
+      throw new ArticleIncompleteError();
+    }
+    throw error;
+  }
 
   // excluído por outra requisição entre a leitura e a gravação
   if (!updated) {

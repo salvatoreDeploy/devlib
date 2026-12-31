@@ -340,3 +340,32 @@ describe("publishArticle / unpublishArticle", () => {
     });
   });
 });
+
+describe("publicar e esvaziar ao mesmo tempo", () => {
+  // a leitura viu um artigo válido, mas outra requisição mudou a linha antes da
+  // gravação e o CHECK do banco recusou
+  const rejectedUpdate = vi
+    .fn()
+    .mockRejectedValue(
+      Object.assign(new Error("check violation"), { code: "23514" }),
+    );
+
+  it("publicar um artigo que acabou de ficar sem corpo é 'incompleto'", async () => {
+    await expect(
+      publishArticle(fakeRepository(draft, { updateArticle: rejectedUpdate }), {
+        actor: author,
+        articleId: "article-1",
+      }),
+    ).rejects.toThrow(ArticleIncompleteError);
+  });
+
+  it("esvaziar um rascunho que acabou de ser publicado é 'incompleto'", async () => {
+    await expect(
+      updateArticle(fakeRepository(draft, { updateArticle: rejectedUpdate }), {
+        actor: author,
+        articleId: "article-1",
+        data: { body: "" },
+      }),
+    ).rejects.toThrow(ArticleIncompleteError);
+  });
+});
