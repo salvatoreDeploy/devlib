@@ -76,6 +76,22 @@ describe("Header", () => {
     expect(screen.queryByText(/@/)).toBeNull();
   });
 
+  it("mostra o botão Blog pra quem tem sessão", () => {
+    saveTokens({
+      accessToken: buildAccessToken({
+        sub: "user-1",
+        email: "ana@example.com",
+      }),
+      refreshToken: "refresh-token",
+    });
+
+    renderHeader();
+
+    expect(
+      screen.getByRole("link", { name: "Blog" }).getAttribute("href"),
+    ).toBe("/blog");
+  });
+
   it("a marca devlib.dev linka pra / (hub)", () => {
     renderHeader();
 

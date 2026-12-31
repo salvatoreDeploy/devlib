@@ -6,6 +6,7 @@ import { getAccessToken } from "@/lib/auth-storage";
 import { decodeAccessToken } from "@/lib/session";
 import { getInitials } from "@/lib/initials";
 import { ProfileMenu } from "@/components/profile-menu";
+import { Button } from "@/components/ui/button";
 
 export type HeaderProps = {
   breadcrumbLabel?: string;
@@ -51,7 +52,14 @@ export function Header({ breadcrumbLabel }: HeaderProps) {
         )}
       </div>
 
-      {session && <ProfileMenu session={session} />}
+      {session && (
+        <div className="flex items-center gap-4">
+          <Button asChild variant="outline">
+            <Link href="/blog">Blog</Link>
+          </Button>
+          <ProfileMenu session={session} />
+        </div>
+      )}
     </header>
   );
 }

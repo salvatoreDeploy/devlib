@@ -295,9 +295,19 @@ Sem mudança pendente nesta subtask — já bate com o `.pen`.
 
 **Adaptação pro nosso escopo**: "Métricas" e "API" ficam de fora até as telas existirem; "Blog" entra com a tela `/blog`. O "Blog Header" do `.pen` põe "Entrar" no meio do nav; aqui ele é sempre o botão à direita, pra landing e blog usarem o mesmo header.
 
+### Landing — `/` sem sessão
+
+`components/landing-page.tsx`, a partir da "Presentation Screen" do `.pen`. `PublicHeader` + duas seções, laterais de 48px (20px abaixo de 768px):
+
+1. **Hero**: texto à esquerda (até 770px) e painel de exemplo à direita (520px; 440px entre 1024px e 1280px), gap 54px. Selo em pílula mono 11px `accent` sobre `accent-bg`; H1 58px/700/`-0.035em` (46px abaixo de 1280px, 36px abaixo de 768px); descrição 16px/1.7; Primary Button "Começar agora" (ícone `Check`) e Outline Button "Já tenho conta". Abaixo de 1024px o painel desce pra baixo do texto.
+2. **Painel de exemplo** (`#bibliotecas`): bg `surface`, borda `border-strong`, raio 16px; cabeçalho com rota e selo "EXEMPLO"; linhas em `surface-input`, raio 10px, com nome 13.5px/600, versão mono 11.5px e `LibraryStatusBadge`.
+3. **Cards de features** (`#produto`): grid de 3 colunas, gap 18px (1 coluna abaixo de 1024px); card `surface`, raio 12px, padding 20px, ícone 17px `accent` numa caixa 34×34 `accent-bg`.
+
+**Adaptação pro nosso escopo**: saem os números do hero (fictícios), "para times" (pós-MVP) e o selo "SYNC" (não há sincronização, vira "EXEMPLO"). O `zod` do painel é `4.1.0`, porque o app marcaria a versão 3 como desatualizada.
+
 ### App shell (header + tab bar) — layout compartilhado
 
-**Header** `18px 40px`, sem borda inferior: marca 22×22 + "D" + badge `BETA` — "/" (`checkbox-border`) — quando dentro de um projeto, marca do projeto (avatar iniciais) + nome + `ChevronDown`. Direita: nome + e-mail do usuário autenticado, avatar circular com iniciais, `ChevronDown` (abre o Profile Dropdown).
+**Header** `18px 40px`, sem borda inferior: marca 22×22 + "D" + badge `BETA` — "/" (`checkbox-border`) — quando dentro de um projeto, marca do projeto (avatar iniciais) + nome + `ChevronDown`. Direita: Outline Button "Blog" (`/blog`, não está no `.pen`; pedido do usuário em 2026-12-31), nome + e-mail do usuário autenticado, avatar circular com iniciais, `ChevronDown` (abre o Profile Dropdown).
 
 > **Fora de escopo**: grupo de organização (avatar roxo + nome + badge PRO) entre a marca e o breadcrumb do projeto — depende de multiusuário/billing, pós-MVP. Não implementar.
 
@@ -410,7 +420,7 @@ Header da página: "Atualizar perfil" + descrição. Grid: card de foto (360px, 
 Especificadas no `.pen`, mas não fazem parte deste sprint — consultar o `.pen` diretamente via Pencil quando a subtask correspondente for aberta, não implementar antecipadamente:
 
 - **Métricas** (`Sprint 8`) e **Developers** (`Sprint 9`) — tabs desabilitadas por enquanto.
-- **Presentation** e **Public Blog** (`Sprint 7`) — páginas públicas: landing em `/` pra quem não tem sessão, blog em `/blog`, também com link no `Header` de quem tem sessão, com artigos vindos da API e escritos no painel `/admin` (telas do painel e do artigo ainda não desenhadas no `.pen`). Ver `docs/DECISIONS.md`, "Landing em `/`..." e "Artigos do blog no banco...".
+- **Public Blog** (`Sprint 7`) — página pública em `/blog`, já com botão no `Header` de quem tem sessão, com artigos vindos da API e escritos no painel `/admin` (telas do painel e do artigo ainda não desenhadas no `.pen`). Ver `docs/DECISIONS.md`, "Landing em `/`..." e "Artigos do blog no banco...".
 
 ## Interações e comportamento
 

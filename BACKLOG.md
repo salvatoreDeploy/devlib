@@ -244,7 +244,7 @@ Fica para depois do MVP (v1.1+):
   - [x] Web: formulário de cadastro, com erro de email já usado e entrada na conta ao terminar
 - [ ] Landing page pública (web)
   > Textos no código nesta etapa; viram o padrão quando a edição pelo painel existir. Fora da primeira versão: os números do hero (seriam fictícios) e os links pra Métricas e API (telas que não existem).
-  - [ ] Web: header/nav públicos (sem ProfileButton)
+  - [x] Web: header/nav públicos (sem ProfileButton)
   - [ ] Web: tela pública (Presentation Screen) — hero, cards de features, em `/` pra quem não tem sessão (hoje vai pro login)
 - [ ] Papéis de usuário (db + api)
   - [ ] DB/API: papel em `users` (`user` por padrão), devolvido em `GET /users/me`, e comando pra definir o primeiro admin
@@ -260,7 +260,7 @@ Fica para depois do MVP (v1.1+):
 - [ ] Blog público (web)
   - [ ] Web: tela de listagem (Public Blog Screen) em `/blog`, com busca e categorias
   - [ ] Web: página do artigo `/blog/[slug]`, com markdown sanitizado; desenhada antes no `.pen`
-  - [ ] Web: link "Blog" no nav público e no `Header` de quem tem sessão; em `/blog`, o header segue a sessão
+  - [ ] Web: link "Blog" no nav público; em `/blog`, o header segue a sessão (o botão "Blog" no `Header` de quem tem sessão foi antecipado na subtask da landing e dá 404 até `/blog` existir)
 - [ ] Edição da landing pelo painel (db + api + web)
   - [ ] DB/API: textos do hero, botões e cards em campos fixos, com leitura pública e gravação só por admin
   - [ ] Web: formulário em `/admin/landing`, e a landing usa o conteúdo salvo ou o padrão do código
@@ -290,6 +290,7 @@ _Achados durante o desenvolvimento que não bloqueiam a subtask em andamento, ma
 - [ ] Web/API: feed de atividade real nos cards de projeto (Home `/` e `/projects`) — o footer "você criou/atualizou o projeto X atrás" do `ProjectCard` (fiel ao "Project Card" do `devlib_design.pen`) hoje é mockado a partir de `createdAt`/`updatedAt` do próprio projeto (ator sempre "você", ação inferida por `createdAt === updatedAt`), não um evento real. Precisa de uma tabela de eventos/activity (quem fez o quê, quando — ex: adicionar/remover biblioteca, editar projeto) pra virar dado de verdade; o campo "quem" só faz sentido de fato com multiusuário (pós-MVP). Mesma lacuna afeta a "Atividade de bibliotecas" do `.pen` (Dashboard, já fora de escopo — ver `docs/FRONTEND.md`).
 - [ ] Docker: containers `web` e `api` rodam como `root` e deixam arquivos root-owned nos bind mounts do host — nenhum dos dois Dockerfiles define `USER`, então tudo que o processo escreve dentro de pastas bind-mounted (`.:/app` no `docker-compose.yml`) fica com dono `root:root`. Sintoma já ocorrido (2026-09-05): depois de `docker compose up -d` (web), `npm run dev` nativo falha com `EACCES: permission denied, unlink '.../.next/server/app-paths-manifest.json'`, porque o Next.js não consegue reescrever o próprio cache. O mesmo vale pra avatares enviados com a API no Docker (`apps/api/uploads/avatars`). Contorno atual, sem `sudo`: `docker run --rm -v <repo>/apps/web:/app -w /app alpine rm -rf .next` (repetir a cada troca Docker → nativo); detectar com `find <repo> -not -user $(whoami) -not -path "*/node_modules/*"`. **Abordagem em aberto, decidir no plano antes de implementar**: (a) `USER node` nos Dockerfiles — o usuário `node` da `node:20-alpine` tem UID 1000, igual ao do host atual, mas exige `chown` de `/app` e do volume anônimo `/app/node_modules` (criado como root pelo `npm ci`); (b) `user: "${UID:-1000}:${GID:-1000}"` no `docker-compose.yml` — portável pra outro UID, mesmo cuidado com `node_modules`; (c) volume anônimo pra `/app/apps/web/.next` — some o conflito do cache, mas não resolve os uploads da API. Qualquer opção não pode quebrar o hot reload nem o fluxo `docker compose up -d --build` + `npm run docker:clean`.
 - [ ] API: `PATCH /libraries/:id` não aceita `null` em `categoryId`/`notes`, nem `PATCH /projects/:id` em `description` — hoje não dá pra remover a categoria global nem apagar as notas de uma biblioteca, nem apagar a descrição de um projeto, só trocar (campo vazio não é enviado; os drawers de edição avisam). Achado em 2026-11-13 ao levar a edição pro drawer de detalhe, que avisa a limitação no formulário. Resolver: aceitar `null` nesses campos (zod `.nullable()`, service gravando `null`) e, no web, opção "Sem categoria" no select + notas/descrição vazias enviadas como `null`.
+- [ ] Web: `text-muted` está mais escuro que no `.pen` — `docs/FRONTEND.md` mapeia `text-muted` (`#A1A1A9`) pra `--muted-foreground`, mas o `globals.css` define essa variável como `#71717a` (valor de `text-faint`). Afeta todo texto com `text-muted-foreground` no app. Achado em 2026-12-30 ao implementar o cadastro. Resolver: corrigir a variável e conferir as telas, trocando por `text-text-faint` onde o desenho pede o tom mais escuro.
 
 ---
 

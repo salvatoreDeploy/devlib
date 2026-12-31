@@ -165,12 +165,29 @@ describe("Home page", () => {
     vi.mocked(listLibraryTags).mockResolvedValue([]);
   });
 
-  it("redireciona pra /login quando não há access token", async () => {
+  it("sem sessão mostra a landing, sem redirecionar nem chamar a API", async () => {
     renderHome();
 
-    await waitFor(() => {
-      expect(pushMock).toHaveBeenCalledWith("/login");
-    });
+    expect(
+      await screen.findByRole("link", { name: "Começar agora" }),
+    ).not.toBeNull();
+    expect(screen.queryByRole("heading", { name: "Projetos" })).toBeNull();
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(getProjectsOverview).not.toHaveBeenCalled();
+    expect(getLibrariesCatalog).not.toHaveBeenCalled();
+    expect(getCatalogFacets).not.toHaveBeenCalled();
+    expect(getCategories).not.toHaveBeenCalled();
+  });
+
+  it("com sessão mostra a Home, não a landing", async () => {
+    login();
+    renderHome();
+
+    expect(
+      await screen.findByRole("heading", { name: "Projetos" }),
+    ).not.toBeNull();
+    expect(screen.queryByRole("link", { name: "Começar agora" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Principal" })).toBeNull();
   });
 
   it("mostra a marca devlib.dev quando autenticado", async () => {
