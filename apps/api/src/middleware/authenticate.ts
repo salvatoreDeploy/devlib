@@ -1,10 +1,12 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
+import type { UserRole } from "@devlib/db";
 import { getAuthConfig, type AuthConfig } from "../config/env";
 import { verifyAccessToken } from "../services/token.service";
 
 declare module "fastify" {
   interface FastifyRequest {
-    user: { id: string; email: string };
+    // role só existe depois do requireRole, que o lê do banco
+    user: { id: string; email: string; role?: UserRole };
   }
 }
 

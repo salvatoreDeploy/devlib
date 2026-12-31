@@ -16,6 +16,7 @@ import {
   projects,
   tags,
 } from "@devlib/db";
+import { escapeLike } from "./escape-like";
 import type { DbClient, LibraryOverviewRecord } from "./libraries.repository";
 
 export type CatalogUsage = "all" | "used" | "unused";
@@ -89,11 +90,6 @@ export type CatalogFacets = {
 };
 
 export const NO_CATEGORY = "none";
-
-// % _ \ do texto do usuário são literais no ILIKE (escape padrão do Postgres: \)
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
 
 // associações da biblioteca nos projetos do usuário (subquery correlacionada,
 // com alias pra não colidir com o LEFT JOIN da consulta externa)
