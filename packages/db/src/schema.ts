@@ -256,3 +256,60 @@ export const libraryCompanionPackages = pgTable(
   },
   (table) => [unique().on(table.libraryId, table.position)],
 );
+
+// categorias fixas do blog; os nomes exibidos ficam no web
+export const ARTICLE_CATEGORIES = [
+  "decisions",
+  "versioning",
+  "security",
+  "guides",
+  "open_source",
+] as const;
+
+export type ArticleCategory = (typeof ARTICLE_CATEGORIES)[number];
+
+export const ARTICLE_STATUSES = ["draft", "published"] as const;
+
+export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
+
+export const articles = pgTable(
+  "articles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // restrict: apagar um usuário não pode sumir com conteúdo publicado
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    title: text("title").notNull(),
+    slug: text("slug").notNull().unique(),
+    summary: text("summary").notNull().default(""),
+    category: text("category", { enum: ARTICLE_CATEGORIES }).notNull(),
+    // markdown de outras pessoas: sanitizar ao exibir
+    body: text("body").notNull().default(""),
+    status: text("status", { enum: ARTICLE_STATUSES })
+      .notNull()
+      .default("draft"),
+    // data da primeira publicação; continua preenchida se voltar a rascunho
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "articles_category_valid",
+      sql`${table.category} IN ('decisions', 'versioning', 'security', 'guides', 'open_source')`,
+    ),
+    check(
+      "articles_status_valid",
+      sql`${table.status} IN ('draft', 'published')`,
+    ),
+    check(
+      "articles_published_complete",
+      sql`${table.status} <> 'published' OR (${table.publishedAt} IS NOT NULL AND ${table.summary} <> '' AND ${table.body} <> '')`,
+    ),
+  ],
+);

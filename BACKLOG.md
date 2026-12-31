@@ -246,11 +246,13 @@ Fica para depois do MVP (v1.1+):
   > Textos no código nesta etapa; viram o padrão quando a edição pelo painel existir. Fora da primeira versão: os números do hero (seriam fictícios) e os links pra Métricas e API (telas que não existem).
   - [x] Web: header/nav públicos (sem ProfileButton)
   - [x] Web: tela pública (Presentation Screen) — hero, cards de features, em `/` pra quem não tem sessão (hoje vai pro login)
-- [ ] Papéis de usuário (db + api)
+- [x] Papéis de usuário (db + api)
   - [x] DB/API: papel em `users` (`user` por padrão), devolvido em `GET /users/me`, e comando pra definir o primeiro admin
-  - [ ] API: middleware que exige papel, conferido no banco a cada requisição, e rotas de admin pra listar usuários e trocar o papel (sem deixar o sistema sem admin)
+  - [x] API: middleware que exige papel, conferido no banco a cada requisição, e rotas de admin pra listar usuários e trocar o papel (sem deixar o sistema sem admin)
 - [ ] Artigos do blog (db + api)
-  - [ ] DB/API: tabela de artigos (título, slug, resumo, categoria, corpo em markdown, autor, rascunho/publicado) e CRUD em `/admin/articles`, com autor limitado aos próprios
+  > CRUD dividido em dois PRs em 2026-12-31: tabela e regras, depois rotas.
+  - [ ] DB/API: tabela de artigos (título, slug, resumo, categoria, corpo em markdown, autor, rascunho/publicado), repositório e service, com autor limitado aos próprios
+  - [ ] API: rotas em `/admin/articles` (criar, listar, abrir, editar, publicar, despublicar e excluir) pra `author` e `admin`, com validação zod
   - [ ] API: leitura pública, só de publicados — lista com busca, categoria e paginação, e artigo por slug
 - [ ] Painel `/admin` (web)
   > Telas desenhadas antes no `.pen`. Quem não é `author` nem `admin` não vê o link nem abre as telas.
