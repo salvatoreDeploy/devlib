@@ -20,6 +20,7 @@ import {
 import {
   Sheet,
   SheetClose,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -448,7 +449,7 @@ export function CreateLibraryDrawer({
       <SheetContent>
         <FormProvider {...form}>
           <form
-            className="flex h-full flex-col gap-4.5 overflow-y-auto"
+            className="flex min-h-0 flex-1 flex-col gap-4.5"
             noValidate
             onSubmit={handleSubmit((data) =>
               mutation.mutate({ ...data, packageName: npmPackage?.name }),
@@ -465,375 +466,379 @@ export function CreateLibraryDrawer({
               </SheetDescription>
             </SheetHeader>
 
-            {project && (
-              <div role="search" className="flex flex-col gap-[7px]">
-                <Label
-                  htmlFor="create-library-search"
-                  className="text-[12.5px] font-medium text-secondary-foreground"
+            <SheetBody>
+              {project && (
+                <div role="search" className="flex flex-col gap-[7px]">
+                  <Label
+                    htmlFor="create-library-search"
+                    className="text-[12.5px] font-medium text-secondary-foreground"
+                  >
+                    Buscar no catálogo
+                  </Label>
+                  <div className="relative">
+                    <Search
+                      aria-hidden="true"
+                      className="absolute top-1/2 left-3 size-[14px] -translate-y-1/2 text-text-faint"
+                    />
+                    <Input
+                      id="create-library-search"
+                      type="search"
+                      autoComplete="off"
+                      placeholder="nome da biblioteca"
+                      className="pl-9"
+                      aria-controls={
+                        searchResults.length > 0 ? searchIds.listbox : undefined
+                      }
+                      aria-expanded={searchResults.length > 0}
+                      aria-describedby={searchIds.hint}
+                      value={search}
+                      onChange={(event) => {
+                        setSearch(event.target.value);
+                        setSelectedLibrary(null);
+                        associateMutation.reset();
+                      }}
+                      onKeyDown={handleSearchKeyDown}
+                    />
+                  </div>
+
+                  {term && (
+                    <div className="overflow-hidden rounded-lg border border-border">
+                      {isSearching ? (
+                        <p
+                          role="status"
+                          className="px-3 py-[9px] text-[13px] text-muted-foreground"
+                        >
+                          buscando...
+                        </p>
+                      ) : searchResults.length > 0 ? (
+                        <ul
+                          id={searchIds.listbox}
+                          role="listbox"
+                          aria-label="Bibliotecas do catálogo"
+                        >
+                          {searchResults.map((library) => {
+                            const isSelected =
+                              selectedLibrary?.id === library.id;
+                            // já associada: aparece (nenhum resultado some), mas
+                            // não pode ser selecionada de novo
+                            const inProject = projectLibraryIds.has(library.id);
+                            return (
+                              <li
+                                key={library.id}
+                                role="option"
+                                aria-selected={isSelected}
+                                aria-disabled={inProject || undefined}
+                                tabIndex={inProject ? -1 : 0}
+                                onClick={
+                                  inProject
+                                    ? undefined
+                                    : () => selectLibrary(library)
+                                }
+                                onKeyDown={
+                                  inProject
+                                    ? undefined
+                                    : (event) =>
+                                        handleOptionKeyDown(event, library)
+                                }
+                                className={`flex items-center justify-between border-b border-border-faint px-3 py-[9px] outline-none last:border-b-0 ${inProject ? "cursor-default opacity-50" : "cursor-pointer hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:ring-1 focus-visible:ring-ring"} ${isSelected ? "bg-surface-raised" : ""}`}
+                              >
+                                <span className="flex items-center gap-2">
+                                  {isSelected && (
+                                    <Check
+                                      aria-hidden="true"
+                                      className="size-[13px] text-foreground"
+                                    />
+                                  )}
+                                  <span
+                                    className={`text-[13px] ${isSelected ? "font-medium text-foreground" : "text-muted-foreground"}`}
+                                  >
+                                    {library.name}
+                                  </span>
+                                  {inProject && (
+                                    <span className="text-[11.5px] text-text-faint">
+                                      já neste projeto
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="rounded-[6px] border border-input bg-secondary px-[9px] py-[3px] text-[12px] text-muted-foreground">
+                                  {library.categoryId
+                                    ? (categoryNameById.get(
+                                        library.categoryId,
+                                      ) ?? "Categoria")
+                                    : "Sem categoria"}
+                                </span>
+                              </li>
+                            );
+                          })}
+                          {hiddenResults > 0 && (
+                            <li
+                              role="presentation"
+                              className="border-t border-border-faint px-3 py-2 text-xs text-text-faint"
+                            >
+                              +{hiddenResults} resultados — refine a busca
+                            </li>
+                          )}
+                        </ul>
+                      ) : (
+                        <p
+                          role="status"
+                          className="px-3 py-[9px] text-[13px] text-muted-foreground"
+                        >
+                          Nenhuma biblioteca encontrada no catálogo.
+                        </p>
+                      )}
+
+                      {selectedLibrary && (
+                        <div className="flex flex-col gap-2 border-t border-border-faint bg-surface-raised px-3 py-2.5">
+                          <div className="flex gap-2">
+                            <ProjectCategorySelect
+                              id={searchIds.category}
+                              aria-label={`Categoria de ${selectedLibrary.name} neste projeto`}
+                              value={associateCategoryId}
+                              onValueChange={setAssociateCategoryId}
+                              categories={projectCategories}
+                              libraryCategoryName={globalCategoryName(
+                                selectedLibrary.categoryId,
+                              )}
+                              disabled={projectCategoriesQuery.isLoading}
+                              className="h-[34px] min-w-0 flex-1 text-[13px]"
+                            />
+                            <label
+                              htmlFor={searchIds.version}
+                              className="sr-only"
+                            >
+                              Versão no projeto
+                            </label>
+                            <Input
+                              id={searchIds.version}
+                              type="text"
+                              autoComplete="off"
+                              placeholder="versão (opcional)"
+                              className="h-[34px] w-[120px] font-mono text-[13px]"
+                              value={associateVersion}
+                              onChange={(event) =>
+                                setAssociateVersion(event.target.value)
+                              }
+                              onKeyDown={(event) => {
+                                preventFormSubmit(event);
+                                if (event.key === "Enter") {
+                                  associateSelected();
+                                }
+                              }}
+                            />
+                          </div>
+                          <Button
+                            type="button"
+                            className="self-end"
+                            aria-describedby={searchIds.hint}
+                            disabled={associateMutation.isPending}
+                            onClick={associateSelected}
+                          >
+                            <Link2 aria-hidden="true" />
+                            {associateMutation.isPending
+                              ? "associando..."
+                              : "Associar"}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {associateMutation.isError && (
+                    <p role="alert" className="text-xs text-destructive">
+                      {associateMutation.error instanceof
+                      AssociateLibraryToProjectError
+                        ? associateMutation.error.message
+                        : "Não foi possível associar a biblioteca ao projeto. Tente novamente."}
+                    </p>
+                  )}
+
+                  <p
+                    id={searchIds.hint}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {selectedLibrary
+                      ? `${selectedLibrary.name} selecionada — escolha a categoria e a versão neste projeto, se quiser, e associe.`
+                      : "Bibliotecas que já estão neste projeto aparecem marcadas e não podem ser associadas de novo."}
+                  </p>
+                </div>
+              )}
+
+              {project && (
+                <div
+                  role="separator"
+                  aria-label="ou crie uma nova"
+                  className="flex items-center gap-2.5"
                 >
-                  Buscar no catálogo
-                </Label>
-                <div className="relative">
-                  <Search
-                    aria-hidden="true"
-                    className="absolute top-1/2 left-3 size-[14px] -translate-y-1/2 text-text-faint"
-                  />
+                  <span className="h-px flex-1 bg-border-faint" />
+                  <span className="text-xs text-text-fainter">
+                    ou crie uma nova
+                  </span>
+                  <span className="h-px flex-1 bg-border-faint" />
+                </div>
+              )}
+
+              <NpmPackageSearch
+                selected={npmPackage}
+                onSelect={selectNpmPackage}
+                onClear={() => setNpmPackage(null)}
+              />
+
+              <div className="flex gap-3">
+                <div className="flex flex-1 flex-col gap-[7px]">
+                  <Label
+                    htmlFor="create-library-name"
+                    className="text-[12.5px] font-medium text-secondary-foreground"
+                  >
+                    Nome da biblioteca
+                  </Label>
                   <Input
-                    id="create-library-search"
-                    type="search"
-                    autoComplete="off"
-                    placeholder="nome da biblioteca"
-                    className="pl-9"
-                    aria-controls={
-                      searchResults.length > 0 ? searchIds.listbox : undefined
+                    id="create-library-name"
+                    type="text"
+                    placeholder="drizzle-orm"
+                    aria-invalid={errors.name ? true : undefined}
+                    aria-describedby={
+                      errors.name ? "create-library-name-error" : undefined
                     }
-                    aria-expanded={searchResults.length > 0}
-                    aria-describedby={searchIds.hint}
-                    value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value);
-                      setSelectedLibrary(null);
-                      associateMutation.reset();
-                    }}
-                    onKeyDown={handleSearchKeyDown}
+                    {...register("name")}
                   />
+                  {errors.name && (
+                    <p
+                      id="create-library-name-error"
+                      className="text-xs text-destructive"
+                    >
+                      {errors.name.message}
+                    </p>
+                  )}
                 </div>
 
-                {term && (
-                  <div className="overflow-hidden rounded-lg border border-border">
-                    {isSearching ? (
-                      <p
-                        role="status"
-                        className="px-3 py-[9px] text-[13px] text-muted-foreground"
-                      >
-                        buscando...
-                      </p>
-                    ) : searchResults.length > 0 ? (
-                      <ul
-                        id={searchIds.listbox}
-                        role="listbox"
-                        aria-label="Bibliotecas do catálogo"
-                      >
-                        {searchResults.map((library) => {
-                          const isSelected = selectedLibrary?.id === library.id;
-                          // já associada: aparece (nenhum resultado some), mas
-                          // não pode ser selecionada de novo
-                          const inProject = projectLibraryIds.has(library.id);
-                          return (
-                            <li
-                              key={library.id}
-                              role="option"
-                              aria-selected={isSelected}
-                              aria-disabled={inProject || undefined}
-                              tabIndex={inProject ? -1 : 0}
-                              onClick={
-                                inProject
-                                  ? undefined
-                                  : () => selectLibrary(library)
-                              }
-                              onKeyDown={
-                                inProject
-                                  ? undefined
-                                  : (event) =>
-                                      handleOptionKeyDown(event, library)
-                              }
-                              className={`flex items-center justify-between border-b border-border-faint px-3 py-[9px] outline-none last:border-b-0 ${inProject ? "cursor-default opacity-50" : "cursor-pointer hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:ring-1 focus-visible:ring-ring"} ${isSelected ? "bg-surface-raised" : ""}`}
-                            >
-                              <span className="flex items-center gap-2">
-                                {isSelected && (
-                                  <Check
-                                    aria-hidden="true"
-                                    className="size-[13px] text-foreground"
-                                  />
-                                )}
-                                <span
-                                  className={`text-[13px] ${isSelected ? "font-medium text-foreground" : "text-muted-foreground"}`}
-                                >
-                                  {library.name}
-                                </span>
-                                {inProject && (
-                                  <span className="text-[11.5px] text-text-faint">
-                                    já neste projeto
-                                  </span>
-                                )}
-                              </span>
-                              <span className="rounded-[6px] border border-input bg-secondary px-[9px] py-[3px] text-[12px] text-muted-foreground">
-                                {library.categoryId
-                                  ? (categoryNameById.get(library.categoryId) ??
-                                    "Categoria")
-                                  : "Sem categoria"}
-                              </span>
-                            </li>
-                          );
-                        })}
-                        {hiddenResults > 0 && (
-                          <li
-                            role="presentation"
-                            className="border-t border-border-faint px-3 py-2 text-xs text-text-faint"
-                          >
-                            +{hiddenResults} resultados — refine a busca
-                          </li>
-                        )}
-                      </ul>
-                    ) : (
-                      <p
-                        role="status"
-                        className="px-3 py-[9px] text-[13px] text-muted-foreground"
-                      >
-                        Nenhuma biblioteca encontrada no catálogo.
-                      </p>
-                    )}
-
-                    {selectedLibrary && (
-                      <div className="flex flex-col gap-2 border-t border-border-faint bg-surface-raised px-3 py-2.5">
-                        <div className="flex gap-2">
-                          <ProjectCategorySelect
-                            id={searchIds.category}
-                            aria-label={`Categoria de ${selectedLibrary.name} neste projeto`}
-                            value={associateCategoryId}
-                            onValueChange={setAssociateCategoryId}
-                            categories={projectCategories}
-                            libraryCategoryName={globalCategoryName(
-                              selectedLibrary.categoryId,
-                            )}
-                            disabled={projectCategoriesQuery.isLoading}
-                            className="h-[34px] min-w-0 flex-1 text-[13px]"
-                          />
-                          <label
-                            htmlFor={searchIds.version}
-                            className="sr-only"
-                          >
-                            Versão no projeto
-                          </label>
-                          <Input
-                            id={searchIds.version}
-                            type="text"
-                            autoComplete="off"
-                            placeholder="versão (opcional)"
-                            className="h-[34px] w-[120px] font-mono text-[13px]"
-                            value={associateVersion}
-                            onChange={(event) =>
-                              setAssociateVersion(event.target.value)
-                            }
-                            onKeyDown={(event) => {
-                              preventFormSubmit(event);
-                              if (event.key === "Enter") {
-                                associateSelected();
-                              }
-                            }}
-                          />
-                        </div>
-                        <Button
-                          type="button"
-                          className="self-end"
-                          aria-describedby={searchIds.hint}
-                          disabled={associateMutation.isPending}
-                          onClick={associateSelected}
-                        >
-                          <Link2 aria-hidden="true" />
-                          {associateMutation.isPending
-                            ? "associando..."
-                            : "Associar"}
-                        </Button>
-                      </div>
-                    )}
+                {project && (
+                  <div className="flex w-[110px] flex-col gap-[7px]">
+                    <Label
+                      htmlFor="create-library-version"
+                      className="text-[12.5px] font-medium text-secondary-foreground"
+                    >
+                      Versão
+                    </Label>
+                    <Input
+                      id="create-library-version"
+                      type="text"
+                      autoComplete="off"
+                      placeholder="opcional"
+                      className="font-mono"
+                      {...register("version")}
+                    />
                   </div>
                 )}
-
-                {associateMutation.isError && (
-                  <p role="alert" className="text-xs text-destructive">
-                    {associateMutation.error instanceof
-                    AssociateLibraryToProjectError
-                      ? associateMutation.error.message
-                      : "Não foi possível associar a biblioteca ao projeto. Tente novamente."}
-                  </p>
-                )}
-
-                <p
-                  id={searchIds.hint}
-                  className="text-xs text-muted-foreground"
-                >
-                  {selectedLibrary
-                    ? `${selectedLibrary.name} selecionada — escolha a categoria e a versão neste projeto, se quiser, e associe.`
-                    : "Bibliotecas que já estão neste projeto aparecem marcadas e não podem ser associadas de novo."}
-                </p>
               </div>
-            )}
 
-            {project && (
-              <div
-                role="separator"
-                aria-label="ou crie uma nova"
-                className="flex items-center gap-2.5"
-              >
-                <span className="h-px flex-1 bg-border-faint" />
-                <span className="text-xs text-text-fainter">
-                  ou crie uma nova
-                </span>
-                <span className="h-px flex-1 bg-border-faint" />
-              </div>
-            )}
-
-            <NpmPackageSearch
-              selected={npmPackage}
-              onSelect={selectNpmPackage}
-              onClear={() => setNpmPackage(null)}
-            />
-
-            <div className="flex gap-3">
-              <div className="flex flex-1 flex-col gap-[7px]">
+              <div className="flex flex-col gap-[7px]">
                 <Label
-                  htmlFor="create-library-name"
+                  htmlFor="create-library-categoryId"
                   className="text-[12.5px] font-medium text-secondary-foreground"
                 >
-                  Nome da biblioteca
+                  {project ? "Categoria no catálogo" : "Categoria"}
                 </Label>
-                <Input
-                  id="create-library-name"
-                  type="text"
-                  placeholder="drizzle-orm"
-                  aria-invalid={errors.name ? true : undefined}
-                  aria-describedby={
-                    errors.name ? "create-library-name-error" : undefined
-                  }
-                  {...register("name")}
+                <Controller
+                  name="categoryId"
+                  control={control}
+                  render={({ field }) => (
+                    <Select
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      disabled={categoriesQuery.isLoading}
+                    >
+                      <SelectTrigger
+                        id="create-library-categoryId"
+                        aria-label={
+                          project ? "Categoria no catálogo" : "Categoria"
+                        }
+                        className="h-10 rounded-lg border-input bg-surface-input px-3 text-[13.5px] text-foreground"
+                      >
+                        <SelectValue placeholder="Sem categoria" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categoriesQuery.data?.map((category) => (
+                          <SelectItem key={category.id} value={category.id}>
+                            {category.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 />
-                {errors.name && (
-                  <p
-                    id="create-library-name-error"
-                    className="text-xs text-destructive"
-                  >
-                    {errors.name.message}
-                  </p>
-                )}
               </div>
 
               {project && (
-                <div className="flex w-[110px] flex-col gap-[7px]">
+                <div className="flex flex-col gap-[7px]">
                   <Label
-                    htmlFor="create-library-version"
+                    htmlFor="create-library-project-category"
                     className="text-[12.5px] font-medium text-secondary-foreground"
                   >
-                    Versão
+                    Categoria neste projeto
                   </Label>
-                  <Input
-                    id="create-library-version"
-                    type="text"
-                    autoComplete="off"
-                    placeholder="opcional"
-                    className="font-mono"
-                    {...register("version")}
+                  <Controller
+                    name="projectCategoryId"
+                    control={control}
+                    render={({ field }) => (
+                      <ProjectCategorySelect
+                        id="create-library-project-category"
+                        aria-label="Categoria neste projeto"
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        categories={projectCategories}
+                        libraryCategoryName={globalCategoryName(
+                          watch("categoryId") || null,
+                        )}
+                        disabled={projectCategoriesQuery.isLoading}
+                      />
+                    )}
                   />
+                  <p className="text-xs text-text-faint">
+                    Lista as categorias globais e as deste projeto. Vale só para
+                    este projeto — não altera a biblioteca no catálogo.
+                  </p>
                 </div>
               )}
-            </div>
 
-            <div className="flex flex-col gap-[7px]">
-              <Label
-                htmlFor="create-library-categoryId"
-                className="text-[12.5px] font-medium text-secondary-foreground"
-              >
-                {project ? "Categoria no catálogo" : "Categoria"}
-              </Label>
-              <Controller
-                name="categoryId"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    disabled={categoriesQuery.isLoading}
-                  >
-                    <SelectTrigger
-                      id="create-library-categoryId"
-                      aria-label={
-                        project ? "Categoria no catálogo" : "Categoria"
-                      }
-                      className="h-10 rounded-lg border-input bg-surface-input px-3 text-[13.5px] text-foreground"
-                    >
-                      <SelectValue placeholder="Sem categoria" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {categoriesQuery.data?.map((category) => (
-                        <SelectItem key={category.id} value={category.id}>
-                          {category.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
-
-            {project && (
-              <div className="flex flex-col gap-[7px]">
-                <Label
-                  htmlFor="create-library-project-category"
-                  className="text-[12.5px] font-medium text-secondary-foreground"
-                >
-                  Categoria neste projeto
+              <div className="flex flex-col gap-2">
+                <Label className="text-[12.5px] font-medium text-secondary-foreground">
+                  Tags
                 </Label>
-                <Controller
-                  name="projectCategoryId"
-                  control={control}
-                  render={({ field }) => (
-                    <ProjectCategorySelect
-                      id="create-library-project-category"
-                      aria-label="Categoria neste projeto"
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      categories={projectCategories}
-                      libraryCategoryName={globalCategoryName(
-                        watch("categoryId") || null,
-                      )}
-                      disabled={projectCategoriesQuery.isLoading}
-                    />
-                  )}
-                />
-                <p className="text-xs text-text-faint">
-                  Lista as categorias globais e as deste projeto. Vale só para
-                  este projeto — não altera a biblioteca no catálogo.
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex w-fit items-center rounded-full border border-dashed border-checkbox-border px-2.5 py-1 text-xs text-text-faint opacity-50"
+                >
+                  + tag
+                </button>
+                <p className="text-xs text-muted-foreground">
+                  Disponível depois de salvar a biblioteca.
                 </p>
               </div>
-            )}
 
-            <div className="flex flex-col gap-2">
-              <Label className="text-[12.5px] font-medium text-secondary-foreground">
-                Tags
-              </Label>
-              <button
-                type="button"
-                disabled
-                className="inline-flex w-fit items-center rounded-full border border-dashed border-checkbox-border px-2.5 py-1 text-xs text-text-faint opacity-50"
-              >
-                + tag
-              </button>
-              <p className="text-xs text-muted-foreground">
-                Disponível depois de salvar a biblioteca.
-              </p>
-            </div>
+              <div className="flex flex-col gap-[7px]">
+                <Label
+                  htmlFor="create-library-notes"
+                  className="text-[12.5px] font-medium text-secondary-foreground"
+                >
+                  Notas
+                </Label>
+                <Textarea
+                  id="create-library-notes"
+                  placeholder="pra que serve, quando usar"
+                  className="h-[76px] resize-none rounded-lg border-input bg-surface-input px-3 py-2 text-[13.5px] text-foreground"
+                  {...register("notes")}
+                />
+              </div>
 
-            <div className="flex flex-col gap-[7px]">
-              <Label
-                htmlFor="create-library-notes"
-                className="text-[12.5px] font-medium text-secondary-foreground"
-              >
-                Notas
-              </Label>
-              <Textarea
-                id="create-library-notes"
-                placeholder="pra que serve, quando usar"
-                className="h-[76px] resize-none rounded-lg border-input bg-surface-input px-3 py-2 text-[13.5px] text-foreground"
-                {...register("notes")}
-              />
-            </div>
-
-            <div className="flex flex-col gap-[7px]">
-              <Label className="text-[12.5px] font-medium text-secondary-foreground">
-                Configuração
-              </Label>
-              <LibrarySnippetsFields collapsible />
-            </div>
+              <div className="flex flex-col gap-[7px]">
+                <Label className="text-[12.5px] font-medium text-secondary-foreground">
+                  Configuração
+                </Label>
+                <LibrarySnippetsFields collapsible />
+              </div>
+            </SheetBody>
 
             {mutation.isError && (
               <div

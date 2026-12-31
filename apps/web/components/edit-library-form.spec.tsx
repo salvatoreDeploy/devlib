@@ -26,6 +26,7 @@ import {
   ReplaceLibrarySnippetsError,
   type LibrarySnippet,
 } from "../lib/api/snippets";
+import { isInScrollArea } from "../test/sheet-layout";
 
 vi.mock("../lib/api/libraries", async () => {
   const actual = await vi.importActual<typeof import("../lib/api/libraries")>(
@@ -829,5 +830,28 @@ describe("EditLibraryForm", () => {
         ),
       ).not.toBeNull();
     });
+  });
+
+  it("título e botões ficam fixos, só os campos rolam; o erro da API aparece na parte fixa", async () => {
+    vi.mocked(updateLibrary).mockRejectedValue(
+      new UpdateLibraryError("Já existe uma biblioteca com esse nome"),
+    );
+    const user = userEvent.setup();
+    renderForm();
+    await waitForSnippets();
+
+    expect(isInScrollArea(nameInput())).toBe(true);
+    expect(
+      isInScrollArea(
+        screen.getByRole("heading", { name: "Editar biblioteca" }),
+      ),
+    ).toBe(false);
+    const save = screen.getByRole("button", { name: "Salvar" });
+    expect(isInScrollArea(save)).toBe(false);
+
+    await user.type(nameInput(), "2");
+    await user.click(save);
+
+    expect(isInScrollArea(await screen.findByRole("alert"))).toBe(false);
   });
 });

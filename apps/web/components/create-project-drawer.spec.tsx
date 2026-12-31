@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CreateProjectDrawer } from "./create-project-drawer";
 import { createProject, CreateProjectError } from "../lib/api/projects";
+import { isInScrollArea } from "../test/sheet-layout";
 
 vi.mock("../lib/api/projects", async () => {
   const actual = await vi.importActual<typeof import("../lib/api/projects")>(
@@ -111,5 +112,25 @@ describe("CreateProjectDrawer", () => {
       ).not.toBeNull();
     });
     expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  it("título e botões ficam fixos, só os campos rolam; o erro da API aparece na parte fixa", async () => {
+    vi.mocked(createProject).mockRejectedValue(
+      new CreateProjectError("Nome já usado"),
+    );
+    renderDrawer();
+    const name = screen.getByLabelText(/nome do projeto/i);
+
+    expect(isInScrollArea(name)).toBe(true);
+    expect(isInScrollArea(screen.getByText("Criar projeto"))).toBe(false);
+    const save = screen.getByRole("button", { name: /salvar/i });
+    expect(isInScrollArea(save)).toBe(false);
+
+    fireEvent.change(name, { target: { value: "DevLib" } });
+    fireEvent.click(save);
+
+    expect(isInScrollArea(await screen.findByText("Nome já usado"))).toBe(
+      false,
+    );
   });
 });

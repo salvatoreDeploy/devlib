@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetClose,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -101,7 +102,7 @@ function EditProjectForm({
 
   return (
     <form
-      className="flex h-full flex-col gap-4.5"
+      className="flex min-h-0 flex-1 flex-col gap-4.5"
       noValidate
       onSubmit={handleSubmit((data) => mutation.mutate(data))}
     >
@@ -110,42 +111,44 @@ function EditProjectForm({
         <SheetDescription>Nome e descrição de {project.name}.</SheetDescription>
       </SheetHeader>
 
-      <div className="flex flex-col gap-[7px]">
-        <Label
-          htmlFor="edit-project-name"
-          className="text-[12.5px] font-medium text-secondary-foreground"
-        >
-          Nome do projeto
-        </Label>
-        <Input
-          id="edit-project-name"
-          type="text"
-          autoComplete="off"
-          aria-invalid={errors.name ? true : undefined}
-          {...register("name")}
-        />
-        {errors.name && (
-          <p className="text-xs text-destructive">{errors.name.message}</p>
-        )}
-      </div>
+      <SheetBody>
+        <div className="flex flex-col gap-[7px]">
+          <Label
+            htmlFor="edit-project-name"
+            className="text-[12.5px] font-medium text-secondary-foreground"
+          >
+            Nome do projeto
+          </Label>
+          <Input
+            id="edit-project-name"
+            type="text"
+            autoComplete="off"
+            aria-invalid={errors.name ? true : undefined}
+            {...register("name")}
+          />
+          {errors.name && (
+            <p className="text-xs text-destructive">{errors.name.message}</p>
+          )}
+        </div>
 
-      <div className="flex flex-col gap-[7px]">
-        <Label
-          htmlFor="edit-project-description"
-          className="text-[12.5px] font-medium text-secondary-foreground"
-        >
-          Descrição
-        </Label>
-        <Input
-          id="edit-project-description"
-          type="text"
-          placeholder="pra que serve esse projeto"
-          {...register("description")}
-        />
-        <p className="text-xs text-text-faint">
-          Ainda não dá pra apagar a descrição — só trocar.
-        </p>
-      </div>
+        <div className="flex flex-col gap-[7px]">
+          <Label
+            htmlFor="edit-project-description"
+            className="text-[12.5px] font-medium text-secondary-foreground"
+          >
+            Descrição
+          </Label>
+          <Input
+            id="edit-project-description"
+            type="text"
+            placeholder="pra que serve esse projeto"
+            {...register("description")}
+          />
+          <p className="text-xs text-text-faint">
+            Ainda não dá pra apagar a descrição — só trocar.
+          </p>
+        </div>
+      </SheetBody>
 
       {mutation.isError && (
         <p role="alert" className="text-xs text-destructive">

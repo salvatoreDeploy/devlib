@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EditProjectDrawer } from "./edit-project-drawer";
 import { updateProject, UpdateProjectError } from "../lib/api/projects";
+import { isInScrollArea } from "../test/sheet-layout";
 
 vi.mock("../lib/api/projects", async () => {
   const actual = await vi.importActual<typeof import("../lib/api/projects")>(
@@ -148,5 +149,25 @@ describe("EditProjectDrawer", () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(updateProject).not.toHaveBeenCalled();
+  });
+
+  it("título e botões ficam fixos, só os campos rolam; o erro da API aparece na parte fixa", async () => {
+    vi.mocked(updateProject).mockRejectedValue(
+      new UpdateProjectError("Nome já usado"),
+    );
+    const user = userEvent.setup();
+    renderDrawer();
+
+    expect(isInScrollArea(nameInput())).toBe(true);
+    expect(
+      isInScrollArea(screen.getByRole("heading", { name: "Editar projeto" })),
+    ).toBe(false);
+    const save = screen.getByRole("button", { name: /salvar/i });
+    expect(isInScrollArea(save)).toBe(false);
+
+    await user.type(nameInput(), "2");
+    await user.click(save);
+
+    expect(isInScrollArea(await screen.findByRole("alert"))).toBe(false);
   });
 });

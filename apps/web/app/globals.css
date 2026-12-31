@@ -65,6 +65,7 @@
   --border-row: #141417;
   --border-faint: #17171a;
   --checkbox-border: #2e2e33;
+  --text-muted: #a1a1a9;
   --text-dim: #8b8b93;
   --text-faint: #71717a;
   --text-fainter: #52525b;
@@ -115,6 +116,7 @@
   --color-border-row: var(--border-row);
   --color-border-faint: var(--border-faint);
   --color-checkbox-border: var(--checkbox-border);
+  --color-text-muted: var(--text-muted);
   --color-text-dim: var(--text-dim);
   --color-text-faint: var(--text-faint);
   --color-text-fainter: var(--text-fainter);
@@ -137,6 +139,15 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  /* sem color-scheme o navegador desenha barras de rolagem e controles
+     nativos claros; as propriedades scrollbar-* valem em todos os navegadores */
+  html {
+    color-scheme: dark;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--neutral-bar) transparent;
   }
   body {
     @apply bg-background text-foreground;

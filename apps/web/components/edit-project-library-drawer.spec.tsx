@@ -9,6 +9,7 @@ import {
   type ProjectLibrary,
 } from "../lib/api/projects";
 import { getProjectCategories } from "../lib/api/categories";
+import { isInScrollArea } from "../test/sheet-layout";
 
 vi.mock("../lib/api/projects", async () => {
   const actual = await vi.importActual<typeof import("../lib/api/projects")>(
@@ -295,5 +296,26 @@ describe("EditProjectLibraryDrawer", () => {
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ["library-projects", "library-1"],
     });
+  });
+
+  it("título e botões ficam fixos, só os campos rolam; o erro da API aparece na parte fixa", async () => {
+    vi.mocked(updateProjectLibrary).mockRejectedValue(
+      new UpdateProjectLibraryError("Versão recusada"),
+    );
+    const user = userEvent.setup();
+    renderDrawer();
+    const version = screen.getByRole("textbox", { name: /versão/i });
+
+    expect(isInScrollArea(version)).toBe(true);
+    expect(isInScrollArea(screen.getByText("Editar no projeto"))).toBe(false);
+    const save = screen.getByRole("button", { name: /salvar/i });
+    expect(isInScrollArea(save)).toBe(false);
+
+    await user.type(version, "1");
+    await user.click(save);
+
+    expect(isInScrollArea(await screen.findByText("Versão recusada"))).toBe(
+      false,
+    );
   });
 });

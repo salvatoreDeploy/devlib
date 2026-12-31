@@ -8,6 +8,7 @@ import { Check } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SheetBody } from "@/components/ui/sheet";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { TagInput } from "@/components/tag-input";
@@ -246,7 +247,7 @@ export function EditLibraryForm({
   return (
     <FormProvider {...form}>
       <form
-        className="flex h-full flex-col gap-4.5 overflow-y-auto"
+        className="flex min-h-0 flex-1 flex-col gap-4.5"
         noValidate
         onSubmit={handleSubmit((data) => mutation.mutate(data))}
       >
@@ -260,130 +261,132 @@ export function EditLibraryForm({
           </p>
         </div>
 
-        <div className="flex flex-col gap-[7px]">
-          <Label
-            htmlFor="edit-library-name"
-            className="text-[12.5px] font-medium text-secondary-foreground"
-          >
-            Nome da biblioteca
-          </Label>
-          <Input
-            id="edit-library-name"
-            type="text"
-            autoComplete="off"
-            aria-invalid={errors.name ? true : undefined}
-            {...register("name")}
-          />
-          {errors.name && (
-            <p className="text-xs text-destructive">{errors.name.message}</p>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-[7px]">
-          <Label
-            htmlFor="edit-library-category"
-            className="text-[12.5px] font-medium text-secondary-foreground"
-          >
-            Categoria no catálogo
-          </Label>
-          <Controller
-            name="categoryId"
-            control={control}
-            render={({ field }) => (
-              <Select
-                value={field.value}
-                onValueChange={field.onChange}
-                disabled={categoriesQuery.isLoading}
-              >
-                <SelectTrigger
-                  id="edit-library-category"
-                  aria-label="Categoria no catálogo"
-                  className="h-10 rounded-lg border-input bg-surface-input px-3 text-[13.5px] text-foreground"
-                >
-                  <SelectValue placeholder="Sem categoria" />
-                </SelectTrigger>
-                <SelectContent>
-                  {/* só globais: biblioteca é catálogo compartilhado */}
-                  {categoriesQuery.data?.map((category) => (
-                    <SelectItem key={category.id} value={category.id}>
-                      {category.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </div>
-
-        <div className="flex flex-col gap-[7px]">
-          <Label
-            htmlFor="edit-library-notes"
-            className="text-[12.5px] font-medium text-secondary-foreground"
-          >
-            Notas
-          </Label>
-          <Textarea
-            id="edit-library-notes"
-            placeholder="pra que serve, quando usar"
-            className="h-[76px] resize-none rounded-lg border-input bg-surface-input px-3 py-2 text-[13.5px] text-foreground"
-            {...register("notes")}
-          />
-          <p className="text-xs text-text-faint">
-            Ainda não dá pra remover a categoria nem apagar as notas — só
-            trocar.
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-[7px]">
-          <Label className="text-[12.5px] font-medium text-secondary-foreground">
-            Configuração
-          </Label>
-
-          {snippetsQuery.isLoading && (
-            <p className="text-[13px] text-muted-foreground">carregando...</p>
-          )}
-
-          {snippetsQuery.isError && (
-            <p className="text-xs text-destructive">
-              {snippetsQuery.error instanceof GetLibrarySnippetsError
-                ? snippetsQuery.error.message
-                : "Não foi possível carregar os arquivos de configuração."}
-            </p>
-          )}
-
-          {snippetsQuery.data && <LibrarySnippetsFields />}
-        </div>
-
-        {/* complementares são do npm: a API recusa com vínculo PyPI */}
-        {library.package?.ecosystem === "npm" && (
+        <SheetBody>
           <div className="flex flex-col gap-[7px]">
-            <Label className="text-[12.5px] font-medium text-secondary-foreground">
-              Pacotes complementares
+            <Label
+              htmlFor="edit-library-name"
+              className="text-[12.5px] font-medium text-secondary-foreground"
+            >
+              Nome da biblioteca
             </Label>
-            <LibraryCompanionPackagesFields
-              linkedPackageName={library.package.name}
-              peerDependencies={library.package.peerDependencies ?? null}
+            <Input
+              id="edit-library-name"
+              type="text"
+              autoComplete="off"
+              aria-invalid={errors.name ? true : undefined}
+              {...register("name")}
+            />
+            {errors.name && (
+              <p className="text-xs text-destructive">{errors.name.message}</p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-[7px]">
+            <Label
+              htmlFor="edit-library-category"
+              className="text-[12.5px] font-medium text-secondary-foreground"
+            >
+              Categoria no catálogo
+            </Label>
+            <Controller
+              name="categoryId"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  disabled={categoriesQuery.isLoading}
+                >
+                  <SelectTrigger
+                    id="edit-library-category"
+                    aria-label="Categoria no catálogo"
+                    className="h-10 rounded-lg border-input bg-surface-input px-3 text-[13.5px] text-foreground"
+                  >
+                    <SelectValue placeholder="Sem categoria" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {/* só globais: biblioteca é catálogo compartilhado */}
+                    {categoriesQuery.data?.map((category) => (
+                      <SelectItem key={category.id} value={category.id}>
+                        {category.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             />
           </div>
-        )}
 
-        <div className="flex flex-col gap-[7px]">
-          <Label className="text-[12.5px] font-medium text-secondary-foreground">
-            Tags
-          </Label>
-          <TagInput
-            tags={tagsQuery.data ?? []}
-            onAddTag={(name) => addTagMutation.mutate(name)}
-            isAdding={addTagMutation.isPending}
-            error={
-              addTagMutation.isError
-                ? addTagMutation.error instanceof AddTagToLibraryError
-                  ? addTagMutation.error.message
-                  : "Não foi possível adicionar a tag."
-                : null
-            }
-          />
-        </div>
+          <div className="flex flex-col gap-[7px]">
+            <Label
+              htmlFor="edit-library-notes"
+              className="text-[12.5px] font-medium text-secondary-foreground"
+            >
+              Notas
+            </Label>
+            <Textarea
+              id="edit-library-notes"
+              placeholder="pra que serve, quando usar"
+              className="h-[76px] resize-none rounded-lg border-input bg-surface-input px-3 py-2 text-[13.5px] text-foreground"
+              {...register("notes")}
+            />
+            <p className="text-xs text-text-faint">
+              Ainda não dá pra remover a categoria nem apagar as notas — só
+              trocar.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-[7px]">
+            <Label className="text-[12.5px] font-medium text-secondary-foreground">
+              Configuração
+            </Label>
+
+            {snippetsQuery.isLoading && (
+              <p className="text-[13px] text-muted-foreground">carregando...</p>
+            )}
+
+            {snippetsQuery.isError && (
+              <p className="text-xs text-destructive">
+                {snippetsQuery.error instanceof GetLibrarySnippetsError
+                  ? snippetsQuery.error.message
+                  : "Não foi possível carregar os arquivos de configuração."}
+              </p>
+            )}
+
+            {snippetsQuery.data && <LibrarySnippetsFields />}
+          </div>
+
+          {/* complementares são do npm: a API recusa com vínculo PyPI */}
+          {library.package?.ecosystem === "npm" && (
+            <div className="flex flex-col gap-[7px]">
+              <Label className="text-[12.5px] font-medium text-secondary-foreground">
+                Pacotes complementares
+              </Label>
+              <LibraryCompanionPackagesFields
+                linkedPackageName={library.package.name}
+                peerDependencies={library.package.peerDependencies ?? null}
+              />
+            </div>
+          )}
+
+          <div className="flex flex-col gap-[7px]">
+            <Label className="text-[12.5px] font-medium text-secondary-foreground">
+              Tags
+            </Label>
+            <TagInput
+              tags={tagsQuery.data ?? []}
+              onAddTag={(name) => addTagMutation.mutate(name)}
+              isAdding={addTagMutation.isPending}
+              error={
+                addTagMutation.isError
+                  ? addTagMutation.error instanceof AddTagToLibraryError
+                    ? addTagMutation.error.message
+                    : "Não foi possível adicionar a tag."
+                  : null
+              }
+            />
+          </div>
+        </SheetBody>
 
         {mutation.isError && (
           <p role="alert" className="text-xs text-destructive">
@@ -399,7 +402,7 @@ export function EditLibraryForm({
           </p>
         )}
 
-        <div className="mt-auto flex items-center justify-end gap-2.25 pt-0.5">
+        <div className="flex items-center justify-end gap-2.25 pt-0.5">
           <Button type="button" variant="outline" onClick={onCancel}>
             Cancelar
           </Button>

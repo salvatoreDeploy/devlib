@@ -20,7 +20,7 @@ describe("CodeBlock", () => {
     expect(pre?.textContent).toBe(SNIPPET);
   });
 
-  it("código longo rola dentro do bloco (altura limitada), com o copiar fora da área que rola", () => {
+  it("código longo rola dentro do bloco (altura limitada)", () => {
     const longCode = Array.from({ length: 80 }, (_, i) => `linha ${i}`).join(
       "\n",
     );
@@ -31,9 +31,46 @@ describe("CodeBlock", () => {
     const pre = container.querySelector("pre");
     expect(pre?.className).toMatch(/max-h-\[280px\]/);
     expect(pre?.className).toMatch(/overflow-auto/);
+  });
+
+  it("com várias linhas, o copiar fica numa faixa acima do código, com o número de linhas", () => {
+    const { container } = render(
+      <CodeBlock code={SNIPPET} copyLabel="Copiar db.ts" />,
+    );
+
+    const pre = container.querySelector("pre")!;
+    const button = screen.getByRole("button", { name: "Copiar db.ts" });
+    expect(screen.getByText("5 linhas")).not.toBeNull();
+    expect(button.textContent).toBe("Copiar");
+    // faixa antes do código, e não coluna ao lado: o <pre> usa toda a largura
     expect(
-      pre?.contains(screen.getByRole("button", { name: "Copiar comando" })),
-    ).toBe(false);
+      button.compareDocumentPosition(pre) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(button.parentElement?.contains(pre)).toBe(false);
+  });
+
+  it("a quebra de linha no fim do arquivo não conta como linha", () => {
+    render(<CodeBlock code={"a\nb\n"} copyLabel="Copiar arquivo" />);
+
+    expect(screen.getByText("2 linhas")).not.toBeNull();
+  });
+
+  it.each(["npm i zod", "npm i zod\n"])(
+    "com uma linha só (%j), fica compacto: sem faixa, copiar só com o ícone",
+    (code) => {
+      render(<CodeBlock code={code} copyLabel="Copiar comando" />);
+
+      expect(screen.queryByText(/linhas?$/)).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Copiar comando" }).textContent,
+      ).toBe("");
+    },
+  );
+
+  it("sem copyLabel não mostra a faixa, mesmo com várias linhas", () => {
+    render(<CodeBlock code={SNIPPET} />);
+
+    expect(screen.queryByText("5 linhas")).toBeNull();
   });
 
   it("sem copyLabel não mostra o botão de copiar", () => {

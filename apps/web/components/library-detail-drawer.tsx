@@ -39,6 +39,7 @@ import {
 import {
   Sheet,
   SheetClose,
+  SheetBody,
   SheetContent,
   SheetHeader,
   SheetTitle,
@@ -99,9 +100,7 @@ export function LibraryDetailDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      {/* rola: arquivos de configuração grandes + "Usada em" passam da
-          altura da tela */}
-      <SheetContent className="overflow-y-auto">
+      <SheetContent>
         {libraryQuery.isLoading && (
           <p className="text-[13px] text-muted-foreground">carregando...</p>
         )}
@@ -215,151 +214,154 @@ function LibraryDetailContent({
         </div>
       </SheetHeader>
 
-      <LibraryPackageSection library={library} />
+      <SheetBody>
+        <LibraryPackageSection library={library} />
 
-      {/* só com vínculo: sem pacote não há o que instalar */}
-      {library.package && (
-        <LibraryInstallSection
-          pkg={library.package}
-          companionPackages={library.companionPackages ?? []}
-        />
-      )}
-
-      <LibrarySnippetsView libraryId={library.id} />
-
-      <div className="flex flex-col gap-2">
-        <h3 className="text-[12.5px] font-medium text-secondary-foreground">
-          Notas
-        </h3>
-        <p className="text-[13px] text-muted-foreground">
-          {library.notes ?? "Sem notas."}
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <h3 className="text-[12.5px] font-medium text-secondary-foreground">
-          Tags
-        </h3>
-
-        {tagsQuery.isLoading && (
-          <p className="text-[13px] text-muted-foreground">carregando...</p>
+        {/* só com vínculo: sem pacote não há o que instalar */}
+        {library.package && (
+          <LibraryInstallSection
+            pkg={library.package}
+            companionPackages={library.companionPackages ?? []}
+          />
         )}
 
-        {tagsQuery.data && tagsQuery.data.length === 0 && (
+        <LibrarySnippetsView libraryId={library.id} />
+
+        <div className="flex flex-col gap-2">
+          <h3 className="text-[12.5px] font-medium text-secondary-foreground">
+            Notas
+          </h3>
           <p className="text-[13px] text-muted-foreground">
-            Nenhuma tag associada a esta biblioteca ainda.
+            {library.notes ?? "Sem notas."}
           </p>
-        )}
+        </div>
 
-        {tagsQuery.data && tagsQuery.data.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {tagsQuery.data.map((tag) => (
-              <span
-                key={tag.id}
-                className="inline-flex items-center gap-1 rounded-full border border-input bg-secondary px-2.5 py-1 text-xs text-secondary-foreground"
-              >
-                {tag.name}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+        <div className="flex flex-col gap-2">
+          <h3 className="text-[12.5px] font-medium text-secondary-foreground">
+            Tags
+          </h3>
 
-      <div className="flex flex-col gap-2">
-        <h3 className="text-[12.5px] font-medium text-secondary-foreground">
-          Usada em
-        </h3>
+          {tagsQuery.isLoading && (
+            <p className="text-[13px] text-muted-foreground">carregando...</p>
+          )}
 
-        {projectsQuery.isLoading && (
-          <p className="text-[13px] text-muted-foreground">carregando...</p>
-        )}
+          {tagsQuery.data && tagsQuery.data.length === 0 && (
+            <p className="text-[13px] text-muted-foreground">
+              Nenhuma tag associada a esta biblioteca ainda.
+            </p>
+          )}
 
-        {projectsQuery.isError && (
-          <p className="text-[13px] text-destructive">
-            {projectsQuery.error instanceof GetLibraryProjectsError
-              ? projectsQuery.error.message
-              : "Não foi possível carregar os projetos da biblioteca."}
-          </p>
-        )}
+          {tagsQuery.data && tagsQuery.data.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {tagsQuery.data.map((tag) => (
+                <span
+                  key={tag.id}
+                  className="inline-flex items-center gap-1 rounded-full border border-input bg-secondary px-2.5 py-1 text-xs text-secondary-foreground"
+                >
+                  {tag.name}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
 
-        {projectsQuery.data && projectsQuery.data.length === 0 && (
-          <p className="text-[13px] text-muted-foreground">
-            Esta biblioteca ainda não está associada a nenhum projeto.
-          </p>
-        )}
+        <div className="flex flex-col gap-2">
+          <h3 className="text-[12.5px] font-medium text-secondary-foreground">
+            Usada em
+          </h3>
 
-        {projectsQuery.data && projectsQuery.data.length > 0 && (
-          <div className="rounded-[8px] border border-border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nome</TableHead>
-                  <TableHead>Versão</TableHead>
-                  <TableHead className="w-8" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {projectsQuery.data.map((project) => (
-                  <TableRow key={project.id}>
-                    <TableCell className="font-medium">
-                      {project.name}
-                    </TableCell>
-                    <TableCell className="font-mono text-muted-foreground">
-                      {project.version ?? "—"}
-                    </TableCell>
-                    <TableCell className="w-8 py-1.5 pr-2">
-                      <button
-                        type="button"
-                        aria-label={`Remover de ${project.name}`}
-                        disabled={removeMutation.isPending}
-                        onClick={() => {
-                          removeMutation.reset();
-                          setProjectToRemove(project);
-                        }}
-                        className="flex size-6 items-center justify-center rounded-[6px] text-text-fainter hover:bg-chip hover:text-destructive disabled:opacity-50"
-                      >
-                        <X className="size-3.5" />
-                      </button>
-                    </TableCell>
+          {projectsQuery.isLoading && (
+            <p className="text-[13px] text-muted-foreground">carregando...</p>
+          )}
+
+          {projectsQuery.isError && (
+            <p className="text-[13px] text-destructive">
+              {projectsQuery.error instanceof GetLibraryProjectsError
+                ? projectsQuery.error.message
+                : "Não foi possível carregar os projetos da biblioteca."}
+            </p>
+          )}
+
+          {projectsQuery.data && projectsQuery.data.length === 0 && (
+            <p className="text-[13px] text-muted-foreground">
+              Esta biblioteca ainda não está associada a nenhum projeto.
+            </p>
+          )}
+
+          {projectsQuery.data && projectsQuery.data.length > 0 && (
+            <div className="rounded-[8px] border border-border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Nome</TableHead>
+                    <TableHead>Versão</TableHead>
+                    <TableHead className="w-8" />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+                </TableHeader>
+                <TableBody>
+                  {projectsQuery.data.map((project) => (
+                    <TableRow key={project.id}>
+                      <TableCell className="font-medium">
+                        {project.name}
+                      </TableCell>
+                      <TableCell className="font-mono text-muted-foreground">
+                        {project.version ?? "—"}
+                      </TableCell>
+                      <TableCell className="w-8 py-1.5 pr-2">
+                        <button
+                          type="button"
+                          aria-label={`Remover de ${project.name}`}
+                          disabled={removeMutation.isPending}
+                          onClick={() => {
+                            removeMutation.reset();
+                            setProjectToRemove(project);
+                          }}
+                          className="flex size-6 items-center justify-center rounded-[6px] text-text-fainter hover:bg-chip hover:text-destructive disabled:opacity-50"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
 
-        {removeMutation.isError && (
-          <p className="text-xs text-destructive">
-            {removeMutation.error instanceof RemoveLibraryFromProjectError
-              ? removeMutation.error.message
-              : "Não foi possível remover a biblioteca do projeto. Tente novamente."}
-          </p>
-        )}
-      </div>
+          {removeMutation.isError && (
+            <p className="text-xs text-destructive">
+              {removeMutation.error instanceof RemoveLibraryFromProjectError
+                ? removeMutation.error.message
+                : "Não foi possível remover a biblioteca do projeto. Tente novamente."}
+            </p>
+          )}
+        </div>
 
-      {projectsQuery.data && <AssociateProjectSection {...associate} />}
+        {projectsQuery.data && <AssociateProjectSection {...associate} />}
 
-      <div className="mt-auto flex items-center justify-end gap-2.25 pt-0.5">
-        {associate.availableProjects.length > 0 && (
-          <Button
-            type="submit"
-            form={ASSOCIATE_FORM_ID}
-            disabled={
-              !associate.form.watch("projectId") || associate.mutation.isPending
-            }
-          >
-            {associate.mutation.isPending ? "associando..." : "Associar"}
+        <div className="mt-auto flex items-center justify-end gap-2.25 pt-0.5">
+          {associate.availableProjects.length > 0 && (
+            <Button
+              type="submit"
+              form={ASSOCIATE_FORM_ID}
+              disabled={
+                !associate.form.watch("projectId") ||
+                associate.mutation.isPending
+              }
+            >
+              {associate.mutation.isPending ? "associando..." : "Associar"}
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={onEdit}>
+            Editar
           </Button>
-        )}
-        <Button type="button" variant="outline" onClick={onEdit}>
-          Editar
-        </Button>
-        <SheetClose asChild>
-          <Button type="button" variant="outline">
-            Fechar
-          </Button>
-        </SheetClose>
-      </div>
+          <SheetClose asChild>
+            <Button type="button" variant="outline">
+              Fechar
+            </Button>
+          </SheetClose>
+        </div>
+      </SheetBody>
 
       <AlertDialog
         open={projectToRemove !== null}
