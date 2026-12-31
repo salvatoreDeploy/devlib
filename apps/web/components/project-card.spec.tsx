@@ -29,6 +29,7 @@ const currentUser = {
   email: "ana@example.com",
   name: "Ana Ribeiro",
   avatarUrl: null,
+  role: "user" as const,
   createdAt: "2026-09-05T00:00:00.000Z",
   updatedAt: "2026-09-05T00:00:00.000Z",
 };

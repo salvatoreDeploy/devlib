@@ -309,7 +309,7 @@ Sem mudança pendente nesta subtask — já bate com o `.pen`.
 
 ### App shell (header + tab bar) — layout compartilhado
 
-**Header** `18px 40px`, sem borda inferior: marca 22×22 + "D" + badge `BETA` — "/" (`checkbox-border`) — quando dentro de um projeto, marca do projeto (avatar iniciais) + nome + `ChevronDown`. Direita: Outline Button "Blog" (`/blog`, não está no `.pen`; pedido do usuário em 2026-12-31), nome + e-mail do usuário autenticado, avatar circular com a foto ou as iniciais, `ChevronDown` (abre o Profile Dropdown).
+**Header** `18px 40px`, sem borda inferior: marca 22×22 + "D" + badge `BETA` — "/" (`checkbox-border`) — quando dentro de um projeto, marca do projeto (avatar iniciais) + nome + `ChevronDown`; em uma área do app, como o painel, só o nome ("Administração", prop `sectionLabel`). Direita: Outline Button "Blog" (`/blog`, não está no `.pen`; pedido do usuário em 2026-12-31), nome + e-mail do usuário autenticado, avatar circular com a foto ou as iniciais, `ChevronDown` (abre o Profile Dropdown).
 
 **Avatar do usuário**: sempre `components/user-avatar.tsx` (`UserAvatar`), nunca iniciais montadas à mão — foto recortada em círculo ou, sem foto ou com falha ao carregar, iniciais `text-dim` 600 sobre `track`; anel `checkbox-border`. Tamanho pelo `className`: header 34px, dropdown 38px, `/profile` 104px, rodapé do card de projeto 18px. `alt` só quando o nome não está escrito ao lado.
 
@@ -321,6 +321,17 @@ Sem mudança pendente nesta subtask — já bate com o `.pen`.
 - **Categorias** (`Tag`) — Sprint 4, ver seção própria abaixo
 - **Métricas** (`LayoutDashboard`) — Sprint 8 do `BACKLOG.md`, fora de escopo agora
 - **Developers** (`Code`) — Sprint 9 do `BACKLOG.md`, fora de escopo agora
+
+O painel `/admin` usa as mesmas pílulas (`components/admin-tabs.tsx`).
+
+### Painel `/admin` (Sprint 7)
+
+Telas do `.pen`: `Admin Articles Screen`, `Admin Articles Empty Screen`, `Admin Article Editor Screen` (mais `Preview` e `Published`) e `Admin Users Screen`. Implementada até agora: a lista.
+
+- **Lista de artigos**: padding `32px 40px 60px`, gap 18; título 21px/700; busca + pílula Status; tabela sem checkbox (não há ação em lote), slug em mono 11.5px `text-fainter` sob o título, categoria em chip neutro, data "hoje" ou "12 set 2026" (`formatArticleDate`), autor pelo nome ou, sem nome, pelo e-mail.
+- **Status do artigo**: `Badge` `updated` (publicado) e `neutral` (rascunho: `chip`, borda `border-strong`, `text-muted`).
+- **Sem artigos**: card com `FilePenLine`, sem busca nem tabela. **Filtro sem resultado**: mesmo formato da Home, com "Limpar filtros".
+- **Ainda fora**: "Novo artigo", link no título e menu "···" entram com o editor; a aba "Usuários", com a tela dela.
 
 ### Dashboard de projetos (Home) — `/` (Sprint 3, restilo no Sprint 4)
 
@@ -411,7 +422,7 @@ Painel 360px, `surface-drawer`, raio 11px, padding 14px, gap 14px, abre a partir
 
 Seções completas do `.pen`: identidade (avatar + nome + e-mail) + badge PRO; divisor; "Conta" (Organização/Plano/Função/Último acesso); divisor; "Atalhos" (Editar perfil `UserPen`, Preferências `Settings`, Ajuda `LifeBuoy`); divisor; "Sair da conta" (`LogOut`, cor `warn`).
 
-**Adaptação pro nosso escopo** (bate com o texto da subtask no `BACKLOG.md`: "nome/e-mail/avatar, ações 'Editar perfil' e 'Sair'"): identidade (avatar + nome + e-mail, sem badge PRO) + **Editar perfil** (leva a `/profile`) + **Sair** (chama `POST /auth/logout` + `clearTokens()` + redireciona pra `/login` — resolve também o item de dívida técnica "Web: não existe fluxo de logout"). Seção "Conta" (organização/plano/função) fica de fora — multiusuário/billing pós-MVP. "Preferências" e "Ajuda" ficam de fora — sem tela/dado real por trás ainda.
+**Adaptação pro nosso escopo** (bate com o texto da subtask no `BACKLOG.md`: "nome/e-mail/avatar, ações 'Editar perfil' e 'Sair'"): identidade (avatar + nome + e-mail, sem badge PRO) + **Editar perfil** (leva a `/profile`) + **Administração** (`Shield`, leva a `/admin/articles`, só pra `author` e `admin`) + **Sair** (chama `POST /auth/logout` + `clearTokens()` + redireciona pra `/login` — resolve também o item de dívida técnica "Web: não existe fluxo de logout"). Seção "Conta" (organização/plano/função) fica de fora — multiusuário/billing pós-MVP. "Preferências" e "Ajuda" ficam de fora — sem tela/dado real por trás ainda.
 
 ### Tela de perfil — `/profile` (Sprint 4)
 
@@ -424,7 +435,7 @@ Header da página: "Atualizar perfil" + descrição. Grid: card de foto (360px, 
 Especificadas no `.pen`, mas não fazem parte deste sprint — consultar o `.pen` diretamente via Pencil quando a subtask correspondente for aberta, não implementar antecipadamente:
 
 - **Métricas** (`Sprint 8`) e **Developers** (`Sprint 9`) — tabs desabilitadas por enquanto.
-- **Public Blog** (`Sprint 7`) — página pública em `/blog`, já com botão no `Header` de quem tem sessão, com artigos vindos da API e escritos no painel `/admin` (telas do painel e do artigo ainda não desenhadas no `.pen`). Ver `docs/DECISIONS.md`, "Landing em `/`..." e "Artigos do blog no banco...".
+- **Public Blog** (`Sprint 7`) — página pública em `/blog`, já com botão no `Header` de quem tem sessão, com artigos vindos da API e escritos no painel `/admin` (tela do artigo ainda não desenhada no `.pen`). Ver `docs/DECISIONS.md`, "Landing em `/`..." e "Artigos do blog no banco...".
 
 ## Interações e comportamento
 
