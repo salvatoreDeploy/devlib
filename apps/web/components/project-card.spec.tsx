@@ -1,8 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import {
+  render as renderUi,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ProjectCard } from "./project-card";
+import { getCurrentUser } from "../lib/api/users";
+
+vi.mock("../lib/api/users", () => ({ getCurrentUser: vi.fn() }));
 
 const project = {
   id: "project-1",
@@ -15,7 +24,27 @@ const project = {
   libraryNames: ["drizzle-orm", "fastify", "zod"],
 };
 
+const currentUser = {
+  id: "user-1",
+  email: "ana@example.com",
+  name: "Ana Ribeiro",
+  avatarUrl: null,
+  createdAt: "2026-09-05T00:00:00.000Z",
+  updatedAt: "2026-09-05T00:00:00.000Z",
+};
+
+function render(ui: ReactElement) {
+  return renderUi(
+    <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>,
+  );
+}
+
 describe("ProjectCard", () => {
+  beforeEach(() => {
+    vi.mocked(getCurrentUser).mockReset();
+    vi.mocked(getCurrentUser).mockReturnValue(new Promise(() => {}));
+  });
+
   it("renderiza o nome como link para a tela de detalhe do projeto", () => {
     render(<ProjectCard project={project} onDelete={vi.fn()} />);
 
@@ -90,17 +119,9 @@ describe("ProjectCard", () => {
   });
 
   describe("Editar", () => {
-    function renderWithQueryClient() {
-      return render(
-        <QueryClientProvider client={new QueryClient()}>
-          <ProjectCard project={project} onDelete={vi.fn()} />
-        </QueryClientProvider>,
-      );
-    }
-
     it("abre o drawer 'Editar projeto' com o projeto pré-preenchido", async () => {
       const user = userEvent.setup();
-      renderWithQueryClient();
+      render(<ProjectCard project={project} onDelete={vi.fn()} />);
 
       await user.click(screen.getByRole("button", { name: "···" }));
       await user.click(
@@ -117,7 +138,7 @@ describe("ProjectCard", () => {
 
     it("depois de cancelar a edição, o menu '···' volta a ser clicável", async () => {
       const user = userEvent.setup();
-      renderWithQueryClient();
+      render(<ProjectCard project={project} onDelete={vi.fn()} />);
 
       await user.click(screen.getByRole("button", { name: "···" }));
       await user.click(
@@ -194,6 +215,46 @@ describe("ProjectCard", () => {
       name: /excluindo/i,
     });
     expect((confirmButton as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  describe("foto de quem fez a atividade", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("mostra a foto do usuário no rodapé", async () => {
+      vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:3333");
+      vi.mocked(getCurrentUser).mockResolvedValue({
+        ...currentUser,
+        avatarUrl: "/uploads/avatars/ana.png",
+      });
+      const { container } = render(
+        <ProjectCard project={project} onDelete={vi.fn()} />,
+      );
+
+      await waitFor(() => {
+        expect(container.querySelector("img")?.getAttribute("src")).toBe(
+          "http://localhost:3333/uploads/avatars/ana.png",
+        );
+      });
+    });
+
+    it("mostra as iniciais quando o usuário não tem foto", async () => {
+      vi.mocked(getCurrentUser).mockResolvedValue(currentUser);
+      render(<ProjectCard project={project} onDelete={vi.fn()} />);
+
+      expect(await screen.findByText("AR")).not.toBeNull();
+    });
+
+    it("mostra o rodapé sem foto nem iniciais enquanto o perfil carrega", () => {
+      const { container } = render(
+        <ProjectCard project={project} onDelete={vi.fn()} />,
+      );
+
+      expect(screen.getByText("você")).not.toBeNull();
+      expect(container.querySelector("img")).toBeNull();
+      expect(screen.queryByText("AR")).toBeNull();
+    });
   });
 
   describe("footer de atividade", () => {

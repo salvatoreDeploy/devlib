@@ -86,6 +86,26 @@ describe("ProfileMenu", () => {
     expect(matches.length).toBeGreaterThan(0);
   });
 
+  it("mostra a foto no trigger e na identidade do dropdown quando o usuário tem uma", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getCurrentUser).mockResolvedValue({
+      ...fakeUser,
+      avatarUrl: "/uploads/avatars/ana.png",
+    });
+    renderProfileMenu();
+    await screen.findByText("Ana Ribeiro");
+
+    const photos = () =>
+      document.querySelectorAll('img[src$="/uploads/avatars/ana.png"]');
+    expect(photos()).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: /ana@example.com/i }));
+    await screen.findByRole("menuitem", { name: /editar perfil/i });
+
+    expect(photos()).toHaveLength(2);
+    expect(screen.queryByText("AR")).toBeNull();
+  });
+
   it('tem o item "Editar perfil" linkando pra /profile', async () => {
     const user = userEvent.setup();
     vi.mocked(getCurrentUser).mockResolvedValue(fakeUser);

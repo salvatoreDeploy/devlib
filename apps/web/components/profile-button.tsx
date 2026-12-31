@@ -1,12 +1,13 @@
 import { ChevronDown } from "lucide-react";
-import { getInitials } from "@/lib/initials";
+import { UserAvatar } from "@/components/user-avatar";
 
 export type ProfileButtonProps = {
   name?: string | null;
   email: string;
+  avatarUrl?: string | null;
 };
 
-export function ProfileButton({ name, email }: ProfileButtonProps) {
+export function ProfileButton({ name, email, avatarUrl }: ProfileButtonProps) {
   return (
     <div className="flex items-center gap-2.5">
       <div className="flex flex-col items-end gap-0.5">
@@ -17,11 +18,12 @@ export function ProfileButton({ name, email }: ProfileButtonProps) {
         )}
         <span className="text-[12px] text-text-faint">{email}</span>
       </div>
-      <div className="flex size-[34px] shrink-0 items-center justify-center rounded-full border border-checkbox-border bg-track">
-        <span className="text-[12px] font-semibold text-text-muted">
-          {getInitials(name, email)}
-        </span>
-      </div>
+      <UserAvatar
+        name={name}
+        email={email}
+        avatarUrl={avatarUrl}
+        className="size-[34px] text-[12px] text-foreground"
+      />
       <ChevronDown className="size-[14px] text-text-faint" aria-hidden="true" />
     </div>
   );

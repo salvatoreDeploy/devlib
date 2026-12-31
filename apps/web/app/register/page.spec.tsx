@@ -29,8 +29,7 @@ vi.mock("../../lib/api/auth", async () => {
   return { ...actual, login: vi.fn(), registerAccount: vi.fn() };
 });
 
-function renderRegisterPage() {
-  const queryClient = new QueryClient();
+function renderRegisterPage(queryClient = new QueryClient()) {
   return render(
     <QueryClientProvider client={queryClient}>
       <RegisterPage />
@@ -189,5 +188,23 @@ describe("RegisterPage", () => {
     ).toBe("/login");
     expect(getAccessToken()).toBeNull();
     expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("descarta os dados em memória da conta anterior ao entrar", async () => {
+    vi.mocked(registerAccount).mockResolvedValue(undefined);
+    vi.mocked(login).mockResolvedValue({
+      accessToken: "access-token",
+      refreshToken: "refresh-token",
+    });
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["currentUser"], { email: "ana@example.com" });
+    renderRegisterPage(queryClient);
+
+    fillAndSubmit({ email: "bia@example.com" });
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith("/projects");
+    });
+    expect(queryClient.getQueryData(["currentUser"])).toBeUndefined();
   });
 });

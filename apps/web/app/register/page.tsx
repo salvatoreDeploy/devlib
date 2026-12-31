@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -55,6 +55,7 @@ async function registerAndLogin(
 
 export default function RegisterPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const {
     register,
     handleSubmit,
@@ -68,6 +69,8 @@ export default function RegisterPage() {
     mutationFn: registerAndLogin,
     onSuccess: (tokens) => {
       if (tokens) {
+        // dados em memória da conta anterior não podem aparecer nesta
+        queryClient.removeQueries();
         saveTokens(tokens);
         router.push("/projects");
       }

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Header } from "@/components/header";
+import { UserAvatar } from "@/components/user-avatar";
 import {
   getCurrentUser,
   GetCurrentUserError,
@@ -21,7 +22,6 @@ import {
   type UpdateCurrentUserInput,
 } from "@/lib/api/users";
 import { clearTokens } from "@/lib/auth-storage";
-import { getInitials } from "@/lib/initials";
 import { useRequireAuth } from "@/lib/use-require-auth";
 
 const profileFormSchema = z.object({
@@ -34,35 +34,6 @@ const profileFormSchema = z.object({
 });
 
 type ProfileFormValues = z.infer<typeof profileFormSchema>;
-
-type AvatarPreviewProps = {
-  avatarUrl: string | null;
-  initials: string;
-};
-
-// key={avatarUrl} no chamador remonta este componente (e reseta `failed`)
-// sempre que a URL muda — ex: depois de um upload novo bem-sucedido.
-function AvatarPreview({ avatarUrl, initials }: AvatarPreviewProps) {
-  const [failed, setFailed] = useState(false);
-
-  if (avatarUrl && !failed) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={`${process.env.NEXT_PUBLIC_API_URL}${avatarUrl}`}
-        alt="Foto de perfil"
-        className="size-[104px] rounded-full border border-checkbox-border object-cover"
-        onError={() => setFailed(true)}
-      />
-    );
-  }
-
-  return (
-    <div className="flex size-[104px] items-center justify-center rounded-full border border-checkbox-border bg-track">
-      <span className="text-[28px] font-bold text-text-dim">{initials}</span>
-    </div>
-  );
-}
 
 export default function ProfilePage() {
   const isAuthenticated = useRequireAuth();
@@ -187,9 +158,6 @@ export default function ProfilePage() {
     return null;
   }
 
-  const avatarUrl = avatarMutation.data?.avatarUrl ?? profile.avatarUrl;
-  const initials = getInitials(profile.name, profile.email);
-
   return (
     <div className="min-h-screen bg-background">
       <Header />
@@ -226,10 +194,12 @@ export default function ProfilePage() {
                 className="sr-only"
                 onChange={handleFileChange}
               />
-              <AvatarPreview
-                key={avatarUrl ?? "sem-foto"}
-                avatarUrl={avatarUrl}
-                initials={initials}
+              <UserAvatar
+                name={profile.name}
+                email={profile.email}
+                avatarUrl={profile.avatarUrl}
+                alt="Foto de perfil"
+                className="size-[104px] text-[28px] font-bold"
               />
               <Upload className="size-[18px] text-primary" aria-hidden="true" />
               <span className="text-[13px] font-semibold text-foreground">
