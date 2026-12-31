@@ -44,7 +44,7 @@ const SheetContent = React.forwardRef<
       ref={ref}
       data-slot="sheet-content"
       className={cn(
-        "fixed inset-y-0 right-0 z-50 flex h-full w-108 flex-col gap-4.5 border-l border-border bg-popover py-6.5 px-7 text-popover-foreground duration-220 data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:animate-in data-[state=open]:slide-in-from-right",
+        "@container fixed inset-y-0 right-0 z-50 flex h-full w-108 flex-col gap-4.5 border-l border-border bg-popover py-6.5 px-7 text-popover-foreground outline-none duration-220 data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:animate-in data-[state=open]:slide-in-from-right",
         className,
       )}
       {...props}
@@ -98,6 +98,22 @@ const SheetDescription = React.forwardRef<
 ));
 SheetDescription.displayName = "SheetDescription";
 
+// Área que rola entre o cabeçalho e o rodapé fixos. Sangra o padding lateral
+// do painel (px-7) pra barra de rolagem ficar na borda, longe dos campos; o
+// py-1 evita cortar o anel de foco do primeiro e do último campo. A largura
+// vem do painel (100cqw, @container no SheetContent), não do espaço que sobra
+// da barra: com ou sem rolagem, os campos alinham com os botões do rodapé.
+const SheetBody = ({ className, ...props }: React.ComponentProps<"div">) => (
+  <div
+    data-slot="sheet-body"
+    className={cn(
+      "relative -mx-7 -my-1 flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto py-1 pl-7 *:w-[100cqw] *:shrink-0",
+      className,
+    )}
+    {...props}
+  />
+);
+
 const SheetFooter = ({ className, ...props }: React.ComponentProps<"div">) => (
   <div
     data-slot="sheet-footer"
@@ -116,5 +132,6 @@ export {
   SheetHeader,
   SheetTitle,
   SheetDescription,
+  SheetBody,
   SheetFooter,
 };

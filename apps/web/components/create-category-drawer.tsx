@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetClose,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -73,7 +74,7 @@ export function CreateCategoryDrawer({
     >
       <SheetContent>
         <form
-          className="flex h-full flex-col gap-4.5"
+          className="flex min-h-0 flex-1 flex-col gap-4.5"
           noValidate
           onSubmit={handleSubmit((data) => mutation.mutate(data))}
         >
@@ -84,24 +85,28 @@ export function CreateCategoryDrawer({
             </SheetDescription>
           </SheetHeader>
 
-          <div className="flex flex-col gap-[7px]">
-            <Label
-              htmlFor="create-category-name"
-              className="text-[12.5px] font-medium text-secondary-foreground"
-            >
-              Nome
-            </Label>
-            <Input
-              id="create-category-name"
-              type="text"
-              placeholder="Infra interna"
-              aria-invalid={errors.name ? true : undefined}
-              {...register("name")}
-            />
-            {errors.name && (
-              <p className="text-xs text-destructive">{errors.name.message}</p>
-            )}
-          </div>
+          <SheetBody>
+            <div className="flex flex-col gap-[7px]">
+              <Label
+                htmlFor="create-category-name"
+                className="text-[12.5px] font-medium text-secondary-foreground"
+              >
+                Nome
+              </Label>
+              <Input
+                id="create-category-name"
+                type="text"
+                placeholder="Infra interna"
+                aria-invalid={errors.name ? true : undefined}
+                {...register("name")}
+              />
+              {errors.name && (
+                <p className="text-xs text-destructive">
+                  {errors.name.message}
+                </p>
+              )}
+            </div>
+          </SheetBody>
 
           {mutation.isError && (
             <p className="text-xs text-destructive">

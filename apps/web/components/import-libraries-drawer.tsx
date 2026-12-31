@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -601,7 +602,7 @@ function PreviewStep({
         </span>
       </div>
 
-      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
+      <SheetBody className="gap-4">
         {groups.map(({ title, includes }) => {
           const groupRows = rows.filter(includes);
           if (groupRows.length === 0) {
@@ -661,7 +662,7 @@ function PreviewStep({
           );
         })}
         {unsupported.length > 0 && <UnsupportedLines lines={unsupported} />}
-      </div>
+      </SheetBody>
 
       {error && (
         <p

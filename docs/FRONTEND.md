@@ -111,7 +111,8 @@ Fonte **Inter** (400/500/600/700), fallback `system-ui, sans-serif`, `-webkit-fo
 ### Espaçamento
 
 - Padding horizontal de página: **40px** (`$pagePadding`); header `18px 40px`; conteúdo `32px 40px 60px` (dashboard `34px 40px 60px`)
-- Drawer (`Sheet` do shadcn): largura **432px**, padding `26px 28px`, gap vertical **18px** (`$cardGap`), borda esquerda 1px `border`, overlay `$overlay` cobrindo a tela toda atrás
+- Drawer (`Sheet` do shadcn): largura **432px**, padding `26px 28px`, gap vertical **18px** (`$cardGap`), borda esquerda 1px `border`, overlay `$overlay` cobrindo a tela toda atrás. **Rolagem**: cabeçalho e rodapé fixos, só o meio rola, dentro de `SheetBody` (`components/ui/sheet.tsx`) — a barra fica na borda do painel e os campos continuam alinhados com os botões. Erro da API vai entre o `SheetBody` e o rodapé, sempre visível. Exceção: no "Detalhe da biblioteca" só o título é fixo, as ações rolam com o conteúdo
+- Barras de rolagem: finas e escuras no app inteiro, definidas uma vez no `globals.css` (`color-scheme: dark`, `scrollbar-color` com `neutral-bar`) — não estilizar por componente
 - Grid do dashboard: `1fr 340px` (coluna principal / rail direita), gap **48px**; cards de projeto `1fr 1fr`, gap **20px**
 - Card de projeto: corpo `18px 18px 22px`, rodapé `12px 18px`
 - Tabela: header `12px 18px`, linha `13px 18px`, rodapé `14px 18px`
@@ -246,8 +247,9 @@ Pills neutras (`chip`, borda `border-strong`, raio 999px, 12px, com "×" pra rem
 
 - Fundo `surface-input` (`#0E0E11`), borda `border` (`#1E1E22`), raio 8px
 - Mono (`Geist Mono`), 12.5px
-- Usado no `.pen` pra comando de instalação e snippet de configuração — implementado na Sprint 6 como `components/code-block.tsx` (`CodeBlock`): `<pre>` mono 12.5px, `line-height` 1.6, `text-muted`, padding `11px 13px`, guardado como veio (indentação e quebras de linha preservadas; linha longa rola na horizontal, não quebra). Altura máxima **280px** (~15 linhas) com rolagem interna — o botão de copiar fica fora da área que rola. O drawer "Detalhe da biblioteca" rola na vertical (`SheetContent` com `overflow-y-auto`), pra um snippet grande não esconder as seções de baixo
-- Botão de copiar opcional (prop `copyLabel`, que vira o `aria-label`): ícone `Copy` 13px `text-fainter` numa área 24×24 sem borda, raio 6, no canto superior direito do bloco (hover `chip`/`text`). Copiado: troca por `Check` em `accent` e o rótulo vira "Copiado" por ~2s; falha da área de transferência: "Não foi possível copiar." 12px `danger` abaixo do bloco
+- Usado no `.pen` pra comando de instalação e snippet de configuração — implementado na Sprint 6 como `components/code-block.tsx` (`CodeBlock`): `<pre>` mono 12.5px, `line-height` 1.6, `text-muted` (`text-text-muted`, `#A1A1A9`), padding `11px 13px`, guardado como veio (indentação e quebras de linha preservadas; linha longa rola na horizontal, não quebra). Altura máxima **280px** (~15 linhas) com rolagem interna
+- Copiar opcional (prop `copyLabel`, que vira o `aria-label`), ícone `Copy` 13px. **Várias linhas**: faixa acima do código com borda inferior `border`, "N linhas" 11.5px `text-faint` à esquerda e ícone + "Copiar" 12px `text-dim` à direita, e o código usa a largura toda. **Uma linha**: só o ícone `text-fainter` ao lado, 24×24, raio 6. Hover `chip`/`text`. A faixa não está no `.pen`, que só desenha código curto com o ícone no canto (ver `docs/DECISIONS.md`)
+- Copiado: troca por `Check` em `accent` e o rótulo vira "Copiado" por ~2s; falha da área de transferência: "Não foi possível copiar." 12px `danger` abaixo do bloco
 
 ### Notas e texto livre
 

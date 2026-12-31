@@ -16,6 +16,7 @@ import {
 import {
   Sheet,
   SheetClose,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -154,7 +155,7 @@ function EditProjectLibraryForm({
 
   return (
     <form
-      className="flex h-full flex-col gap-4.5"
+      className="flex min-h-0 flex-1 flex-col gap-4.5"
       noValidate
       onSubmit={handleSubmit((values) => mutation.mutate(changesFrom(values)))}
     >
@@ -166,53 +167,55 @@ function EditProjectLibraryForm({
         </SheetDescription>
       </SheetHeader>
 
-      <div className="flex flex-col gap-[7px]">
-        <Label
-          htmlFor="edit-project-library-category"
-          className="text-[12.5px] font-medium text-secondary-foreground"
-        >
-          Categoria neste projeto
-        </Label>
-        <Controller
-          control={control}
-          name="categoryId"
-          render={({ field }) => (
-            <ProjectCategorySelect
-              id="edit-project-library-category"
-              aria-label="Categoria neste projeto"
-              value={field.value}
-              onValueChange={field.onChange}
-              categories={categories}
-              libraryCategoryName={libraryCategoryName}
-              disabled={categoriesQuery.isLoading}
-            />
-          )}
-        />
-        <p className="text-xs text-text-faint">
-          Lista o padrão da biblioteca, as categorias globais e as deste
-          projeto. Não altera a biblioteca no catálogo.
-        </p>
-      </div>
+      <SheetBody>
+        <div className="flex flex-col gap-[7px]">
+          <Label
+            htmlFor="edit-project-library-category"
+            className="text-[12.5px] font-medium text-secondary-foreground"
+          >
+            Categoria neste projeto
+          </Label>
+          <Controller
+            control={control}
+            name="categoryId"
+            render={({ field }) => (
+              <ProjectCategorySelect
+                id="edit-project-library-category"
+                aria-label="Categoria neste projeto"
+                value={field.value}
+                onValueChange={field.onChange}
+                categories={categories}
+                libraryCategoryName={libraryCategoryName}
+                disabled={categoriesQuery.isLoading}
+              />
+            )}
+          />
+          <p className="text-xs text-text-faint">
+            Lista o padrão da biblioteca, as categorias globais e as deste
+            projeto. Não altera a biblioteca no catálogo.
+          </p>
+        </div>
 
-      <div className="flex flex-col gap-[7px]">
-        <Label
-          htmlFor="edit-project-library-version"
-          className="text-[12.5px] font-medium text-secondary-foreground"
-        >
-          Versão
-        </Label>
-        <Input
-          id="edit-project-library-version"
-          type="text"
-          placeholder="ex: 18.3.1"
-          aria-invalid={errors.version ? true : undefined}
-          className="font-mono"
-          {...register("version")}
-        />
-        {errors.version && (
-          <p className="text-xs text-destructive">{errors.version.message}</p>
-        )}
-      </div>
+        <div className="flex flex-col gap-[7px]">
+          <Label
+            htmlFor="edit-project-library-version"
+            className="text-[12.5px] font-medium text-secondary-foreground"
+          >
+            Versão
+          </Label>
+          <Input
+            id="edit-project-library-version"
+            type="text"
+            placeholder="ex: 18.3.1"
+            aria-invalid={errors.version ? true : undefined}
+            className="font-mono"
+            {...register("version")}
+          />
+          {errors.version && (
+            <p className="text-xs text-destructive">{errors.version.message}</p>
+          )}
+        </div>
+      </SheetBody>
 
       {mutation.isError && (
         <p className="text-xs text-destructive">

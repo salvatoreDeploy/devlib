@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import {
   Sheet,
   SheetClose,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -71,7 +72,7 @@ export function CreateProjectDrawer({
     >
       <SheetContent>
         <form
-          className="flex h-full flex-col gap-4.5"
+          className="flex min-h-0 flex-1 flex-col gap-4.5"
           noValidate
           onSubmit={handleSubmit((data) => mutation.mutate(data))}
         >
@@ -82,39 +83,43 @@ export function CreateProjectDrawer({
             </SheetDescription>
           </SheetHeader>
 
-          <div className="flex flex-col gap-[7px]">
-            <Label
-              htmlFor="create-project-name"
-              className="text-[12.5px] font-medium text-secondary-foreground"
-            >
-              Nome do projeto
-            </Label>
-            <Input
-              id="create-project-name"
-              type="text"
-              placeholder="DevLib App"
-              aria-invalid={errors.name ? true : undefined}
-              {...register("name")}
-            />
-            {errors.name && (
-              <p className="text-xs text-destructive">{errors.name.message}</p>
-            )}
-          </div>
+          <SheetBody>
+            <div className="flex flex-col gap-[7px]">
+              <Label
+                htmlFor="create-project-name"
+                className="text-[12.5px] font-medium text-secondary-foreground"
+              >
+                Nome do projeto
+              </Label>
+              <Input
+                id="create-project-name"
+                type="text"
+                placeholder="DevLib App"
+                aria-invalid={errors.name ? true : undefined}
+                {...register("name")}
+              />
+              {errors.name && (
+                <p className="text-xs text-destructive">
+                  {errors.name.message}
+                </p>
+              )}
+            </div>
 
-          <div className="flex flex-col gap-[7px]">
-            <Label
-              htmlFor="create-project-description"
-              className="text-[12.5px] font-medium text-secondary-foreground"
-            >
-              Descrição
-            </Label>
-            <Input
-              id="create-project-description"
-              type="text"
-              placeholder="pra que serve esse projeto"
-              {...register("description")}
-            />
-          </div>
+            <div className="flex flex-col gap-[7px]">
+              <Label
+                htmlFor="create-project-description"
+                className="text-[12.5px] font-medium text-secondary-foreground"
+              >
+                Descrição
+              </Label>
+              <Input
+                id="create-project-description"
+                type="text"
+                placeholder="pra que serve esse projeto"
+                {...register("description")}
+              />
+            </div>
+          </SheetBody>
 
           {mutation.isError && (
             <p className="text-xs text-destructive">

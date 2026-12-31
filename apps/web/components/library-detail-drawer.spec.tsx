@@ -21,6 +21,7 @@ import {
   removeLibraryFromProject,
   RemoveLibraryFromProjectError,
 } from "../lib/api/projects";
+import { isInScrollArea } from "../test/sheet-layout";
 
 vi.mock("../lib/api/libraries", async () => {
   const actual = await vi.importActual<typeof import("../lib/api/libraries")>(
@@ -344,13 +345,19 @@ describe("LibraryDetailDrawer", () => {
     });
   });
 
-  it("o conteúdo do drawer rola na vertical (snippet grande não corta o resto)", async () => {
+  it("o título fica fixo e o resto do detalhe rola, inclusive as ações", async () => {
     vi.mocked(getLibrary).mockResolvedValue(library);
     vi.mocked(getLibraryProjects).mockResolvedValue([]);
     renderDrawer();
 
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog.className).toMatch(/overflow-y-auto/);
+    const title = await screen.findByRole("heading", { name: "drizzle-orm" });
+    expect(isInScrollArea(title)).toBe(false);
+    expect(
+      isInScrollArea(screen.getByText("ORM leve, migrations explícitas")),
+    ).toBe(true);
+    expect(isInScrollArea(screen.getByRole("button", { name: "Editar" }))).toBe(
+      true,
+    );
   });
 
   it("mostra 'Sem categoria' quando a biblioteca não tem categoryId", async () => {

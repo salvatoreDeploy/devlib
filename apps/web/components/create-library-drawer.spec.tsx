@@ -26,6 +26,7 @@ import {
   replaceLibrarySnippets,
   ReplaceLibrarySnippetsError,
 } from "../lib/api/snippets";
+import { isInScrollArea } from "../test/sheet-layout";
 
 vi.mock("../lib/api/libraries", async () => {
   const actual = await vi.importActual<typeof import("../lib/api/libraries")>(
@@ -1385,5 +1386,23 @@ describe("CreateLibraryDrawer", () => {
       ).not.toBeNull();
       expect(replaceLibrarySnippets).not.toHaveBeenCalled();
     });
+  });
+
+  it("título e botões ficam fixos, só os campos rolam; o erro da API aparece na parte fixa", async () => {
+    vi.mocked(createLibrary).mockRejectedValue(
+      new CreateLibraryError("Já existe uma biblioteca com esse nome"),
+    );
+    renderDrawer();
+    const name = await screen.findByLabelText(/nome da biblioteca/i);
+
+    expect(isInScrollArea(name)).toBe(true);
+    expect(isInScrollArea(screen.getByText("Criar biblioteca"))).toBe(false);
+    const save = screen.getByRole("button", { name: /salvar/i });
+    expect(isInScrollArea(save)).toBe(false);
+
+    fireEvent.change(name, { target: { value: "drizzle-orm" } });
+    fireEvent.click(save);
+
+    expect(isInScrollArea(await screen.findByRole("alert"))).toBe(false);
   });
 });
