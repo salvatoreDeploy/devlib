@@ -142,6 +142,40 @@ describe("ProfilePage", () => {
     ).not.toBeNull();
   });
 
+  it("depois do upload, a foto nova aparece também no header, sem recarregar", async () => {
+    // o e-mail do header vem do token, então ele precisa ser decodificável
+    const payload = btoa(
+      JSON.stringify({ sub: "user-1", email: "ana@example.com" }),
+    );
+    saveTokens({
+      accessToken: `header.${payload}.signature`,
+      refreshToken: "refresh-token",
+    });
+    vi.mocked(getCurrentUser).mockResolvedValue({
+      ...profile,
+      avatarUrl: "/uploads/avatars/antiga.png",
+    });
+    vi.mocked(uploadAvatar).mockResolvedValue({
+      ...profile,
+      avatarUrl: "/uploads/avatars/nova.png",
+    });
+    const user = userEvent.setup();
+    renderProfilePage();
+    await screen.findByDisplayValue("Ana Ribeiro");
+    const headerPhoto = () =>
+      screen.getByRole("banner").querySelector("img")?.getAttribute("src");
+    expect(headerPhoto()).toContain("/uploads/avatars/antiga.png");
+
+    await user.upload(
+      screen.getByLabelText(/enviar nova foto/i),
+      new File(["conteúdo"], "nova.png", { type: "image/png" }),
+    );
+
+    await waitFor(() => {
+      expect(headerPhoto()).toContain("/uploads/avatars/nova.png");
+    });
+  });
+
   it("mostra a mensagem de erro da API quando o upload da foto falha", async () => {
     vi.mocked(getCurrentUser).mockResolvedValue(profile);
     vi.mocked(uploadAvatar).mockRejectedValue(

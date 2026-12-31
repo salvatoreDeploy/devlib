@@ -12,10 +12,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ProfileButton } from "@/components/profile-button";
+import { UserAvatar } from "@/components/user-avatar";
 import { getCurrentUser } from "@/lib/api/users";
 import { logout } from "@/lib/api/auth";
 import { clearTokens, getRefreshToken } from "@/lib/auth-storage";
-import { getInitials } from "@/lib/initials";
 import type { Session } from "@/lib/session";
 
 export type ProfileMenuProps = {
@@ -25,17 +25,20 @@ export type ProfileMenuProps = {
 function ProfileIdentity({
   name,
   email,
+  avatarUrl,
 }: {
   name?: string | null;
   email: string;
+  avatarUrl?: string | null;
 }) {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="flex size-[38px] shrink-0 items-center justify-center rounded-full border border-checkbox-border bg-track">
-        <span className="text-[13px] font-semibold text-text-dim">
-          {getInitials(name, email)}
-        </span>
-      </div>
+      <UserAvatar
+        name={name}
+        email={email}
+        avatarUrl={avatarUrl}
+        className="size-[38px] text-[13px]"
+      />
       <div className="flex flex-col gap-0.5">
         {name && (
           <span className="text-[14px] font-semibold text-foreground">
@@ -56,6 +59,7 @@ export function ProfileMenu({ session }: ProfileMenuProps) {
   });
 
   const name = profileQuery.data?.name;
+  const avatarUrl = profileQuery.data?.avatarUrl;
   const email = profileQuery.data?.email ?? session.email;
 
   async function handleLogout() {
@@ -75,10 +79,10 @@ export function ProfileMenu({ session }: ProfileMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="outline-none">
-        <ProfileButton name={name} email={email} />
+        <ProfileButton name={name} email={email} avatarUrl={avatarUrl} />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="flex w-[360px] flex-col gap-3.5 rounded-[11px] p-3.5">
-        <ProfileIdentity name={name} email={email} />
+        <ProfileIdentity name={name} email={email} avatarUrl={avatarUrl} />
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link

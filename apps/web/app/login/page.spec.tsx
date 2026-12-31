@@ -23,8 +23,7 @@ vi.mock("../../lib/api/auth", async () => {
   return { ...actual, login: vi.fn() };
 });
 
-function renderLoginPage() {
-  const queryClient = new QueryClient();
+function renderLoginPage(queryClient = new QueryClient()) {
   return render(
     <QueryClientProvider client={queryClient}>
       <LoginPage />
@@ -132,5 +131,28 @@ describe("LoginPage", () => {
     await waitFor(() => {
       expect(screen.getByText("Credenciais inválidas")).not.toBeNull();
     });
+  });
+
+  it("descarta os dados em memória da conta anterior ao entrar", async () => {
+    vi.mocked(login).mockResolvedValue({
+      accessToken: "access-token",
+      refreshToken: "refresh-token",
+    });
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["currentUser"], { email: "ana@example.com" });
+    renderLoginPage(queryClient);
+
+    fireEvent.change(screen.getByLabelText(/email/i), {
+      target: { value: "bia@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText(/senha/i), {
+      target: { value: "senha1234" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /entrar/i }));
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith("/projects");
+    });
+    expect(queryClient.getQueryData(["currentUser"])).toBeUndefined();
   });
 });

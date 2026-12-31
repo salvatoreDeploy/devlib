@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import type { ProjectOverview } from "@/lib/api/projects";
+import { getCurrentUser } from "@/lib/api/users";
 import { formatRelativeTime } from "@/lib/relative-time";
 import {
   DropdownMenu,
@@ -11,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EditProjectDrawer } from "@/components/edit-project-drawer";
+import { UserAvatar } from "@/components/user-avatar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -61,6 +64,11 @@ export function ProjectCard({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const { action, date } = activity(project);
+  // mesma chave do header: uma requisição só, e a foto nova chega aqui também
+  const { data: currentUser } = useQuery({
+    queryKey: ["currentUser"],
+    queryFn: getCurrentUser,
+  });
 
   return (
     <div className="overflow-hidden rounded-[11px] border border-border bg-card hover:border-checkbox-border">
@@ -105,7 +113,16 @@ export function ProjectCard({
       </div>
 
       <div className="flex items-center gap-2 border-t border-border-soft bg-surface-subtle px-[18px] py-3">
-        <div className="size-[18px] shrink-0 rounded-full bg-track" />
+        {currentUser ? (
+          <UserAvatar
+            name={currentUser.name}
+            email={currentUser.email}
+            avatarUrl={currentUser.avatarUrl}
+            className="size-[18px] text-[8px]"
+          />
+        ) : (
+          <div className="size-[18px] shrink-0 rounded-full bg-track" />
+        )}
         <p className="text-[12.5px]">
           <span className="font-semibold text-secondary-foreground">você</span>
           <span className="text-text-faint"> {action} </span>

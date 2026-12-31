@@ -307,7 +307,9 @@ Sem mudança pendente nesta subtask — já bate com o `.pen`.
 
 ### App shell (header + tab bar) — layout compartilhado
 
-**Header** `18px 40px`, sem borda inferior: marca 22×22 + "D" + badge `BETA` — "/" (`checkbox-border`) — quando dentro de um projeto, marca do projeto (avatar iniciais) + nome + `ChevronDown`. Direita: Outline Button "Blog" (`/blog`, não está no `.pen`; pedido do usuário em 2026-12-31), nome + e-mail do usuário autenticado, avatar circular com iniciais, `ChevronDown` (abre o Profile Dropdown).
+**Header** `18px 40px`, sem borda inferior: marca 22×22 + "D" + badge `BETA` — "/" (`checkbox-border`) — quando dentro de um projeto, marca do projeto (avatar iniciais) + nome + `ChevronDown`. Direita: Outline Button "Blog" (`/blog`, não está no `.pen`; pedido do usuário em 2026-12-31), nome + e-mail do usuário autenticado, avatar circular com a foto ou as iniciais, `ChevronDown` (abre o Profile Dropdown).
+
+**Avatar do usuário**: sempre `components/user-avatar.tsx` (`UserAvatar`), nunca iniciais montadas à mão — foto recortada em círculo ou, sem foto ou com falha ao carregar, iniciais `text-dim` 600 sobre `track`; anel `checkbox-border`. Tamanho pelo `className`: header 34px, dropdown 38px, `/profile` 104px, rodapé do card de projeto 18px. `alt` só quando o nome não está escrito ao lado.
 
 > **Fora de escopo**: grupo de organização (avatar roxo + nome + badge PRO) entre a marca e o breadcrumb do projeto — depende de multiusuário/billing, pós-MVP. Não implementar.
 

@@ -28,4 +28,19 @@ describe("ProfileButton", () => {
 
     expect(screen.getByText("A")).not.toBeNull();
   });
+
+  it("mostra a foto no lugar das iniciais quando o usuário tem uma", () => {
+    const { container } = render(
+      <ProfileButton
+        name="Ana Ribeiro"
+        email="ana@example.com"
+        avatarUrl="/uploads/avatars/ana.png"
+      />,
+    );
+
+    expect(container.querySelector("img")?.getAttribute("src")).toContain(
+      "/uploads/avatars/ana.png",
+    );
+    expect(screen.queryByText("AR")).toBeNull();
+  });
 });
