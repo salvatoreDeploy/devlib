@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ProfileMenu } from "./profile-menu";
 import { clearTokens, getAccessToken, saveTokens } from "../lib/auth-storage";
-import { getCurrentUser } from "../lib/api/users";
+import { getCurrentUser, type UserProfile } from "../lib/api/users";
 import { logout } from "../lib/api/auth";
 
 const pushMock = vi.fn();
@@ -23,11 +23,12 @@ vi.mock("../lib/api/auth", async () => {
 
 const session = { id: "user-1", email: "ana@example.com" };
 
-const fakeUser = {
+const fakeUser: UserProfile = {
   id: "user-1",
   email: "ana@example.com",
   name: "Ana Ribeiro",
   avatarUrl: null,
+  role: "user",
   createdAt: "2026-09-05T00:00:00.000Z",
   updatedAt: "2026-09-05T00:00:00.000Z",
 };
@@ -117,6 +118,48 @@ describe("ProfileMenu", () => {
     });
 
     expect(editLink.getAttribute("href")).toBe("/profile");
+  });
+
+  it.each(["author", "admin"] as const)(
+    'mostra "Administração" pra %s, linkando pra /admin/articles',
+    async (role) => {
+      const user = userEvent.setup();
+      vi.mocked(getCurrentUser).mockResolvedValue({ ...fakeUser, role });
+      renderProfileMenu();
+      await screen.findByText("Ana Ribeiro");
+
+      await user.click(
+        screen.getByRole("button", { name: /ana@example.com/i }),
+      );
+
+      const link = await screen.findByRole("menuitem", {
+        name: "Administração",
+      });
+      expect(link.getAttribute("href")).toBe("/admin/articles");
+    },
+  );
+
+  it('não mostra "Administração" pra quem é user', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getCurrentUser).mockResolvedValue(fakeUser);
+    renderProfileMenu();
+    await screen.findByText("Ana Ribeiro");
+
+    await user.click(screen.getByRole("button", { name: /ana@example.com/i }));
+    await screen.findByRole("menuitem", { name: /editar perfil/i });
+
+    expect(screen.queryByText("Administração")).toBeNull();
+  });
+
+  it('não mostra "Administração" enquanto o papel não chega', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getCurrentUser).mockReturnValue(new Promise(() => {}));
+    renderProfileMenu();
+
+    await user.click(screen.getByRole("button", { name: /ana@example.com/i }));
+    await screen.findByRole("menuitem", { name: /editar perfil/i });
+
+    expect(screen.queryByText("Administração")).toBeNull();
   });
 
   it('ao clicar em "Sair da conta", chama logout, limpa os tokens e redireciona pra /login', async () => {

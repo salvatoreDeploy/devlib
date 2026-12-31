@@ -1,10 +1,13 @@
 import { authenticatedFetch } from "./http-client";
 
+export type UserRole = "user" | "author" | "admin";
+
 export type UserProfile = {
   id: string;
   email: string;
   name: string | null;
   avatarUrl: string | null;
+  role: UserRole;
   createdAt: string;
   updatedAt: string;
 };

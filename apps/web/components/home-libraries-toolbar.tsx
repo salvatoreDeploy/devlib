@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { Hash, Tag } from "lucide-react";
 import {
   ClearFiltersButton,
@@ -16,12 +15,11 @@ import {
   type HomeLibrariesFilters,
   type HomeUsageFilter,
 } from "../lib/home-libraries-filters";
+import { useDebouncedSearch } from "../lib/use-debounced-search";
 
 // Barra da seção "Bibliotecas" da Home (docs/FRONTEND.md): busca + filtros
-// Categoria/Uso/Status/Tag. A busca vai pro servidor, então só é repassada 300ms
-// depois da última tecla; o campo em si responde na hora (estado local).
-
-export const SEARCH_DEBOUNCE_MS = 300;
+// Categoria/Uso/Status/Tag. A busca vai pro servidor, com espera
+// (lib/use-debounced-search.ts).
 
 type FilterChanges = Partial<Omit<HomeLibrariesFilters, "page">>;
 
@@ -65,33 +63,9 @@ export function HomeLibrariesToolbar({
   onChange,
   onClear,
 }: HomeLibrariesToolbarProps) {
-  const [q, setQ] = useState(filters.q);
-  const lastSent = useRef(filters.q);
-  // onChange muda a cada render da página: o debounce lê sempre o mais
-  // recente pelo ref, sem reiniciar o timer
-  const onChangeRef = useRef(onChange);
-  useEffect(() => {
-    onChangeRef.current = onChange;
-  });
-
-  // mudança de fora (Limpar filtros, Voltar do navegador): o campo acompanha
-  useEffect(() => {
-    if (filters.q !== lastSent.current) {
-      lastSent.current = filters.q;
-      setQ(filters.q);
-    }
-  }, [filters.q]);
-
-  useEffect(() => {
-    if (q === lastSent.current) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      lastSent.current = q;
-      onChangeRef.current({ q });
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [q]);
+  const [q, setQ] = useDebouncedSearch(filters.q, (next) =>
+    onChange({ q: next }),
+  );
 
   const categories = categoryOptions(facets);
   const tags = (facets?.tags ?? []).map((tag) => ({
