@@ -239,9 +239,9 @@ Fica para depois do MVP (v1.1+):
 > Fora de escopo: CRM/contatos, newsletter, "Mais lidos", comentários, convite por e-mail, revisão antes de publicar, agendamento, histórico de versões e upload de imagens (só por URL).
 
 - [x] Decidir rota da landing pública e fonte de conteúdo do blog — antes de implementar
-- [ ] Tela de cadastro `/register` (web)
+- [x] Tela de cadastro `/register` (web)
   > Antes da landing: "Criar conta" e "Começar agora" levam pra cá, e o link do login já aponta pra ela, mas a tela não existe (404). A API (`POST /auth/register`) está pronta. Referência: "Create Account Screen" do `.pen`, só com os campos que a API aceita.
-  - [ ] Web: formulário de cadastro, com erro de email já usado e entrada na conta ao terminar
+  - [x] Web: formulário de cadastro, com erro de email já usado e entrada na conta ao terminar
 - [ ] Landing page pública (web)
   > Textos no código nesta etapa; viram o padrão quando a edição pelo painel existir. Fora da primeira versão: os números do hero (seriam fictícios) e os links pra Métricas e API (telas que não existem).
   - [ ] Web: header/nav públicos (sem ProfileButton)

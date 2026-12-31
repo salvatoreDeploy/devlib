@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -50,19 +51,6 @@ async function registerAndLogin(
   } catch {
     return null;
   }
-}
-
-function Brand() {
-  return (
-    <div className="flex items-center gap-2.5">
-      <div className="flex size-7 items-center justify-center rounded-[7px] border-[1.5px] border-primary text-[13px] font-bold text-primary">
-        D
-      </div>
-      <span className="text-[15px] font-medium text-foreground">
-        devlib.dev
-      </span>
-    </div>
-  );
 }
 
 export default function RegisterPage() {
