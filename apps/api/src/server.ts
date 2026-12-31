@@ -173,6 +173,11 @@ import { adminArticlesPublishRoute } from "./routes/admin-articles-publish.route
 import { adminArticlesUnpublishRoute } from "./routes/admin-articles-unpublish.route";
 import { adminArticlesDeleteRoute } from "./routes/admin-articles-delete.route";
 import type { AdminArticlesRouteOptions } from "./routes/admin-articles.shared";
+import {
+  articlesListRoute,
+  type PublicArticlesRouteOptions,
+} from "./routes/articles-list.route";
+import { articlesGetRoute } from "./routes/articles-get.route";
 
 export type BuildServerDeps = RegisterRouteOptions &
   LoginRouteOptions &
@@ -212,7 +217,8 @@ export type BuildServerDeps = RegisterRouteOptions &
   UsersMeUpdateRouteOptions &
   UsersMePhotoRouteOptions &
   AdminUsersRouteOptions &
-  AdminArticlesRouteOptions & {
+  AdminArticlesRouteOptions &
+  PublicArticlesRouteOptions & {
     corsConfig?: CorsConfig;
     logger?: FastifyServerOptions["logger"];
   };
@@ -293,6 +299,11 @@ export function buildServer(deps: BuildServerDeps = {}) {
           name: "Artigos (admin)",
           description:
             "Artigos do blog, pra author e admin. O author só alcança os próprios (404 nos de outra pessoa); o admin, os de todos.",
+        },
+        {
+          name: "Blog",
+          description:
+            "Leitura pública dos artigos, sem login. Só publicados; do autor, só nome e foto.",
         },
       ],
       components: {
@@ -385,6 +396,8 @@ export function buildServer(deps: BuildServerDeps = {}) {
   app.register(adminArticlesPublishRoute, deps);
   app.register(adminArticlesUnpublishRoute, deps);
   app.register(adminArticlesDeleteRoute, deps);
+  app.register(articlesListRoute, deps);
+  app.register(articlesGetRoute, deps);
 
   return app;
 }

@@ -252,7 +252,7 @@ Fica para depois do MVP (v1.1+):
 - [ ] Artigos do blog (db + api)
   > CRUD dividido em dois PRs em 2026-12-31: tabela e regras, depois rotas.
   - [x] DB/API: tabela de artigos (título, slug, resumo, categoria, corpo em markdown, autor, rascunho/publicado), repositório e service, com autor limitado aos próprios
-  - [ ] API: rotas em `/admin/articles` (criar, listar, abrir, editar, publicar, despublicar e excluir) pra `author` e `admin`, com validação zod
+  - [x] API: rotas em `/admin/articles` (criar, listar, abrir, editar, publicar, despublicar e excluir) pra `author` e `admin`, com validação zod
   - [ ] API: leitura pública, só de publicados — lista com busca, categoria e paginação, e artigo por slug
 - [ ] Painel `/admin` (web)
   > Telas desenhadas antes no `.pen`. Quem não é `author` nem `admin` não vê o link nem abre as telas.
