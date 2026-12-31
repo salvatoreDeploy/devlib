@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { LogOut, UserPen } from "lucide-react";
+import { LogOut, Shield, UserPen } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,6 +61,8 @@ export function ProfileMenu({ session }: ProfileMenuProps) {
   const name = profileQuery.data?.name;
   const avatarUrl = profileQuery.data?.avatarUrl;
   const email = profileQuery.data?.email ?? session.email;
+  const role = profileQuery.data?.role;
+  const canOpenPanel = role === "author" || role === "admin";
 
   async function handleLogout() {
     const refreshToken = getRefreshToken();
@@ -96,6 +98,20 @@ export function ProfileMenu({ session }: ProfileMenuProps) {
             Editar perfil
           </Link>
         </DropdownMenuItem>
+        {canOpenPanel && (
+          <DropdownMenuItem asChild>
+            <Link
+              href="/admin/articles"
+              className="flex h-[38px] items-center gap-2.5 rounded-[8px] border border-input bg-card px-3 text-[13px] font-medium text-secondary-foreground"
+            >
+              <Shield
+                className="size-[15px] text-text-faint"
+                aria-hidden="true"
+              />
+              Administração
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           className="flex h-10 items-center gap-2.5 rounded-[8px] border border-input bg-surface-input px-3 text-[13px] font-semibold text-warn"

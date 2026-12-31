@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 
 export type HeaderProps = {
   breadcrumbLabel?: string;
+  // área do app (ex.: Administração): só o nome, sem iniciais nem seta
+  sectionLabel?: string;
 };
 
-export function Header({ breadcrumbLabel }: HeaderProps) {
+export function Header({ breadcrumbLabel, sectionLabel }: HeaderProps) {
   const accessToken = getAccessToken();
   const session = accessToken ? decodeAccessToken(accessToken) : null;
 
@@ -48,6 +50,15 @@ export function Header({ breadcrumbLabel }: HeaderProps) {
               className="size-[14px] text-text-faint"
               aria-hidden="true"
             />
+          </div>
+        )}
+
+        {sectionLabel && (
+          <div className="flex items-center gap-2.5">
+            <span className="text-[16px] text-checkbox-border">/</span>
+            <span className="text-[15px] font-medium text-foreground">
+              {sectionLabel}
+            </span>
           </div>
         )}
       </div>

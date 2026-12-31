@@ -129,4 +129,12 @@ describe("Header", () => {
 
     expect(screen.queryByText("AC")).toBeNull();
   });
+
+  it("em uma seção, mostra só o nome, sem iniciais", () => {
+    renderHeader({ sectionLabel: "Administração" });
+
+    expect(screen.getByText("/")).not.toBeNull();
+    expect(screen.getByText("Administração")).not.toBeNull();
+    expect(screen.queryByText("A")).toBeNull();
+  });
 });
