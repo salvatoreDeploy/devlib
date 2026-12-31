@@ -42,6 +42,7 @@ describe("createUsersRepository", () => {
         passwordHash: "hash",
         name: "Ana",
         avatarUrl: null,
+        role: "user" as const,
         createdAt: new Date("2026-08-29T00:00:00Z"),
         updatedAt: new Date("2026-08-29T00:00:00Z"),
       };
@@ -123,6 +124,7 @@ describe("createUsersRepository", () => {
         passwordHash: "hash",
         name: "Ana Nova",
         avatarUrl: null,
+        role: "user" as const,
         createdAt: new Date("2026-08-29T00:00:00Z"),
         updatedAt: new Date("2026-09-13T00:00:00Z"),
       };
@@ -163,6 +165,7 @@ describe("createUsersRepository", () => {
         passwordHash: "hash",
         name: "Ana",
         avatarUrl: "/uploads/avatars/novo.png",
+        role: "user" as const,
         createdAt: new Date("2026-08-29T00:00:00Z"),
         updatedAt: new Date("2026-09-16T00:00:00Z"),
       };

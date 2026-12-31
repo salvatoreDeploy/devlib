@@ -69,6 +69,7 @@ describe("POST /users/me/photo", () => {
       passwordHash: "hash",
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-09-16T00:00:00Z"),
       updatedAt: new Date("2026-09-16T00:00:00Z"),
     };
@@ -95,6 +96,7 @@ describe("POST /users/me/photo", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       avatarUrl: "/uploads/avatars/novo.png",
+      role: "user",
     });
     expect(response.json()).not.toHaveProperty("passwordHash");
   });
@@ -108,6 +110,7 @@ describe("POST /users/me/photo", () => {
           passwordHash: "hash",
           name: "Ana",
           avatarUrl: null,
+          role: "user" as const,
           createdAt: new Date(),
           updatedAt: new Date(),
         }),
@@ -137,6 +140,7 @@ describe("POST /users/me/photo", () => {
       passwordHash: "hash",
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

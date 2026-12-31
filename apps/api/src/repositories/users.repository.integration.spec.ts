@@ -6,7 +6,7 @@ import { getTestDb, pgErrorCode } from "../../test/integration/test-db";
 const NON_EXISTENT_ID = "00000000-0000-0000-0000-000000000000";
 
 describe("createUsersRepository (Postgres real)", () => {
-  it("insertUser grava o usuário com name/avatarUrl nulos e findUserById/findUserByEmail o encontram", async () => {
+  it("insertUser grava o usuário com name/avatarUrl nulos e papel user, e findUserById/findUserByEmail o encontram", async () => {
     const repository = createUsersRepository(getTestDb());
 
     const inserted = await repository.insertUser({
@@ -19,6 +19,7 @@ describe("createUsersRepository (Postgres real)", () => {
       passwordHash: "hash-argon2",
       name: null,
       avatarUrl: null,
+      role: "user",
     });
     expect(await repository.findUserById(inserted.id)).toEqual(inserted);
     expect(await repository.findUserByEmail("ana@example.com")).toEqual(
@@ -72,6 +73,20 @@ describe("createUsersRepository (Postgres real)", () => {
       inserted.updatedAt.getTime(),
     );
     expect(await repository.findUserById(inserted.id)).toEqual(updated);
+  });
+
+  it("papel fora da lista é bloqueado pelo CHECK (23514)", async () => {
+    const error = await getTestDb()
+      .insert(users)
+      .values({
+        email: "ana@example.com",
+        passwordHash: "hash",
+        role: "dono" as "admin",
+      })
+      .catch((e: unknown) => e);
+
+    expect(pgErrorCode(error)).toBe("23514");
+    expect(await getTestDb().select().from(users)).toHaveLength(0);
   });
 
   it("updateUser retorna undefined quando o id não existe", async () => {

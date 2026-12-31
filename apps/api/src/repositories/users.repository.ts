@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { users, type createDb } from "@devlib/db";
+import { users, type createDb, type UserRole } from "@devlib/db";
 
 export type DbClient = ReturnType<typeof createDb>;
 
@@ -9,6 +9,7 @@ export type UserRecord = {
   passwordHash: string;
   name: string | null;
   avatarUrl: string | null;
+  role: UserRole;
   createdAt: Date;
   updatedAt: Date;
 };

@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { createDb, getDatabaseUrl } from "@devlib/db";
+import { createDb, getDatabaseUrl, USER_ROLES } from "@devlib/db";
 import {
   updateCurrentUser,
   UserNotFoundError,
@@ -55,6 +55,9 @@ const userResponseSchema = z.object({
     .string()
     .nullable()
     .describe("URL da foto de perfil, ou null quando não informada."),
+  role: z
+    .enum(USER_ROLES)
+    .describe("Papel do usuário. Só leitura: não muda por esta rota."),
   createdAt: z.date().describe("Data/hora de criação da conta."),
   updatedAt: z.date().describe("Data/hora da última atualização do perfil."),
 });

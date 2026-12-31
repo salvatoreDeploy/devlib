@@ -242,10 +242,10 @@ Fica para depois do MVP (v1.1+):
 - [x] Tela de cadastro `/register` (web)
   > Antes da landing: "Criar conta" e "Começar agora" levam pra cá, e o link do login já aponta pra ela, mas a tela não existe (404). A API (`POST /auth/register`) está pronta. Referência: "Create Account Screen" do `.pen`, só com os campos que a API aceita.
   - [x] Web: formulário de cadastro, com erro de email já usado e entrada na conta ao terminar
-- [ ] Landing page pública (web)
+- [x] Landing page pública (web)
   > Textos no código nesta etapa; viram o padrão quando a edição pelo painel existir. Fora da primeira versão: os números do hero (seriam fictícios) e os links pra Métricas e API (telas que não existem).
   - [x] Web: header/nav públicos (sem ProfileButton)
-  - [ ] Web: tela pública (Presentation Screen) — hero, cards de features, em `/` pra quem não tem sessão (hoje vai pro login)
+  - [x] Web: tela pública (Presentation Screen) — hero, cards de features, em `/` pra quem não tem sessão (hoje vai pro login)
 - [ ] Papéis de usuário (db + api)
   - [ ] DB/API: papel em `users` (`user` por padrão), devolvido em `GET /users/me`, e comando pra definir o primeiro admin
   - [ ] API: middleware que exige papel, conferido no banco a cada requisição, e rotas de admin pra listar usuários e trocar o papel (sem deixar o sistema sem admin)

@@ -32,6 +32,7 @@ packages/
 - `cp .env.example .env` — variáveis de ambiente necessárias, ver o arquivo para a lista completa
 - `docker compose up -d --build` — sobe Postgres, API e Web juntos, localmente (ver `docker-compose.yml`)
 - `docker compose exec api npm run db:migrate -w @devlib/db` e `... npm run db:seed -w @devlib/db` — criam as tabelas e inserem as categorias predefinidas; necessários num banco novo (o compose não os roda sozinho), e o `db:migrate` também a cada migration nova
+- `docker compose exec api npm run db:make-admin -w @devlib/db -- email@exemplo.com` — dá o papel `admin` a um usuário já cadastrado (primeiro admin, ou recuperar o acesso); pode ser repetido
 - `docker compose logs -f api` — acompanhar logs de um serviço específico
 - `npm install` — instala dependências do monorepo (necessário mesmo usando Docker, para lint/type-check no editor)
 - `npm run dev` (raiz) — sobe web + api em paralelo **fora do Docker**, carregando o `.env` da raiz antes (`set -a && . ./.env && set +a && turbo run dev`) — `apps/api` não lê `.env` sozinho em runtime (só `packages/db/drizzle.config.ts` faz isso, e só pra tooling do `drizzle-kit`), então chamar `turbo run dev` direto sem isso quebra com `DATABASE_URL inválida ou não definida`. Preferir `docker compose up -d --build` quando possível — é o caminho já validado ponta a ponta.

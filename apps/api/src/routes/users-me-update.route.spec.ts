@@ -42,6 +42,7 @@ describe("PATCH /users/me", () => {
       passwordHash: "hash",
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-09-13T00:00:00Z"),
       updatedAt: new Date("2026-09-13T00:00:00Z"),
     };
@@ -61,7 +62,10 @@ describe("PATCH /users/me", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({ name: "Ana Nova" });
+    expect(response.json()).toMatchObject({
+      name: "Ana Nova",
+      role: "user",
+    });
     expect(response.json()).not.toHaveProperty("passwordHash");
   });
 
@@ -105,6 +109,7 @@ describe("PATCH /users/me", () => {
       passwordHash,
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-09-13T00:00:00Z"),
       updatedAt: new Date("2026-09-13T00:00:00Z"),
     };
@@ -136,6 +141,7 @@ describe("PATCH /users/me", () => {
       passwordHash,
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-09-13T00:00:00Z"),
       updatedAt: new Date("2026-09-13T00:00:00Z"),
     };
@@ -165,6 +171,7 @@ describe("PATCH /users/me", () => {
       passwordHash,
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-09-13T00:00:00Z"),
       updatedAt: new Date("2026-09-13T00:00:00Z"),
     };

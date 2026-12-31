@@ -50,6 +50,15 @@ describe("users", () => {
     expect(columns.name.notNull).toBe(false);
     expect(columns.avatarUrl.notNull).toBe(false);
   });
+
+  it("role é obrigatório, nasce como user e tem CHECK dos papéis válidos", () => {
+    const columns = getTableColumns(users);
+    const { checks } = getTableConfig(users);
+
+    expect(columns.role.notNull).toBe(true);
+    expect(columns.role.default).toBe("user");
+    expect(checks.map((check) => check.name)).toEqual(["users_role_valid"]);
+  });
 });
 
 describe("refreshTokens", () => {
@@ -448,7 +457,12 @@ describe("libraryCompanionPackages (Sprint 6)", () => {
     expect(columns.dev.getSQLType()).toBe("boolean");
     expect(columns.dev.default).toBe(false);
     expect(columns.position.getSQLType()).toBe("integer");
-    for (const key of ["libraryId", "packageName", "dev", "position"] as const) {
+    for (const key of [
+      "libraryId",
+      "packageName",
+      "dev",
+      "position",
+    ] as const) {
       expect(columns[key].notNull, key).toBe(true);
     }
   });

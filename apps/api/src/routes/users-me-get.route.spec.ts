@@ -39,6 +39,7 @@ describe("GET /users/me", () => {
       passwordHash: "hash",
       name: "Ana",
       avatarUrl: null,
+      role: "user" as const,
       createdAt: new Date("2026-09-13T00:00:00Z"),
       updatedAt: new Date("2026-09-13T00:00:00Z"),
     };
@@ -61,6 +62,7 @@ describe("GET /users/me", () => {
       email: "ana@example.com",
       name: "Ana",
       avatarUrl: null,
+      role: "user",
     });
     expect(response.json()).not.toHaveProperty("passwordHash");
   });
