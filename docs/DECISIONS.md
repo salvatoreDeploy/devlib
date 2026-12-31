@@ -990,3 +990,10 @@ Como o `ProjectCard` é compartilhado entre `/` e `/projects`, e o `.pen` mostra
 **Decisão**: a tela chama `POST /auth/register` e depois `POST /auth/login` com os mesmos dados. Se o cadastro funciona e o login falha, o formulário some e aparece "Conta criada. Entre com seu e-mail e senha.", com link pra `/login`. O 409 vira `EmailInUseError` no cliente de API, e o texto do campo é definido na tela.
 **Alternativas consideradas**: a API devolver tokens no cadastro — descartado, muda o contrato de uma rota pronta sem necessidade; mostrar a falha do login como erro do formulário — descartado, reenviar responderia "e-mail já em uso" pra quem acabou de se cadastrar.
 **Consequências**: cadastrar faz duas requisições. A tela não pede nome; ele continua editável em `/profile`.
+
+### 2026-12-31 `/` escolhe entre landing e Home com `useHasSession`, separado de `useRequireAuth`
+
+**Contexto**: subtask "Web: tela pública (Presentation Screen)" (Sprint 7). `/` passou a ter duas telas, decisão de 2026-12-29 ("Landing em `/`..."). A sessão fica no `localStorage`, que não existe na primeira renderização. Plano aprovado pelo usuário.
+**Decisão**: hook novo `useHasSession`, que devolve `null` enquanto não sabe, e depois `true` ou `false`. Em `null` a página fica vazia. A Home só monta com sessão, então deixou de usar `useRequireAuth`, que continua nas outras telas protegidas. Como a landing só monta depois dessa checagem, ela mesma rola até a âncora da URL (`/#produto`).
+**Alternativas consideradas**: `useRequireAuth` aceitar um modo sem redirecionar — descartado, ele devolve `false` tanto pra "não sei" quanto pra "sem sessão", e a landing piscaria pra quem está logado; mostrar a landing por padrão e trocar pela Home — descartado pelo mesmo motivo.
+**Consequências**: a landing não vem pronta no HTML, como já registrado. Sair da conta e sessão expirada continuam levando pra `/login`, não pra landing.

@@ -11,6 +11,7 @@ import {
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Plus, SearchX } from "lucide-react";
 import { Header } from "@/components/header";
+import { LandingPage } from "@/components/landing-page";
 import { Button } from "@/components/ui/button";
 import { CreateProjectDrawer } from "@/components/create-project-drawer";
 import { CreateLibraryDrawer } from "@/components/create-library-drawer";
@@ -50,7 +51,7 @@ import {
 } from "../lib/home-libraries-filters";
 import { getCategories } from "../lib/api/categories";
 import { catalogStatusTooltip } from "../lib/library-status";
-import { useRequireAuth } from "../lib/use-require-auth";
+import { useHasSession } from "../lib/use-has-session";
 
 const PROJECTS_GRID_LIMIT = 4;
 
@@ -61,9 +62,21 @@ function projectsCountLabel(count: number): string {
   return count === 1 ? "1 projeto" : `${count} projetos`;
 }
 
-// useSearchParams numa página estática exige um limite de Suspense no build
-// do Next 15; o fallback é o mesmo vazio de antes do login confirmar
+// Sem sessão, "/" é a landing pública; com sessão, a Home. Enquanto não sabe
+// (null), fica vazia pra landing não piscar pra quem está logado.
 export default function Home() {
+  const hasSession = useHasSession();
+
+  if (hasSession === null) {
+    return null;
+  }
+
+  if (!hasSession) {
+    return <LandingPage />;
+  }
+
+  // useSearchParams numa página estática exige um limite de Suspense no build
+  // do Next 15
   return (
     <Suspense fallback={null}>
       <HomeContent />
@@ -72,7 +85,6 @@ export default function Home() {
 }
 
 function HomeContent() {
-  const isAuthenticated = useRequireAuth();
   const queryClient = useQueryClient();
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const [isCreateLibraryOpen, setIsCreateLibraryOpen] = useState(false);
@@ -83,7 +95,6 @@ function HomeContent() {
   const projectsQuery = useQuery({
     queryKey: ["projects-overview"],
     queryFn: () => getProjectsOverview(),
-    enabled: isAuthenticated,
     retry: false,
   });
 
@@ -120,7 +131,6 @@ function HomeContent() {
   const librariesQuery = useQuery({
     queryKey: ["libraries-catalog", "list", catalogParams],
     queryFn: () => getLibrariesCatalog(catalogParams),
-    enabled: isAuthenticated,
     retry: false,
     // mantém a página anterior na tela enquanto a próxima carrega
     placeholderData: keepPreviousData,
@@ -129,18 +139,12 @@ function HomeContent() {
   const facetsQuery = useQuery({
     queryKey: ["libraries-catalog", "facets"],
     queryFn: () => getCatalogFacets(),
-    enabled: isAuthenticated,
   });
 
   const categoriesQuery = useQuery({
     queryKey: ["categories"],
     queryFn: () => getCategories(),
-    enabled: isAuthenticated,
   });
-
-  if (!isAuthenticated) {
-    return null;
-  }
 
   const categoryNameById = new Map([
     ...(facetsQuery.data?.categories ?? []).map(
