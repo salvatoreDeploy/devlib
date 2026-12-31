@@ -160,6 +160,11 @@ import {
   usersMePhotoRoute,
   type UsersMePhotoRouteOptions,
 } from "./routes/users-me-photo.route";
+import {
+  adminUsersListRoute,
+  type AdminUsersRouteOptions,
+} from "./routes/admin-users-list.route";
+import { adminUsersRoleUpdateRoute } from "./routes/admin-users-role-update.route";
 
 export type BuildServerDeps = RegisterRouteOptions &
   LoginRouteOptions &
@@ -197,7 +202,8 @@ export type BuildServerDeps = RegisterRouteOptions &
   PackagesNpmSearchRouteOptions &
   UsersMeGetRouteOptions &
   UsersMeUpdateRouteOptions &
-  UsersMePhotoRouteOptions & {
+  UsersMePhotoRouteOptions &
+  AdminUsersRouteOptions & {
     corsConfig?: CorsConfig;
     logger?: FastifyServerOptions["logger"];
   };
@@ -268,6 +274,11 @@ export function buildServer(deps: BuildServerDeps = {}) {
         {
           name: "Users",
           description: "Perfil do usuário autenticado.",
+        },
+        {
+          name: "Admin",
+          description:
+            "Administração, restrita por papel. Quem não tem o papel exigido recebe 403; o papel é lido do banco a cada requisição.",
         },
       ],
       components: {
@@ -351,6 +362,8 @@ export function buildServer(deps: BuildServerDeps = {}) {
   app.register(usersMeGetRoute, deps);
   app.register(usersMeUpdateRoute, deps);
   app.register(usersMePhotoRoute, deps);
+  app.register(adminUsersListRoute, deps);
+  app.register(adminUsersRoleUpdateRoute, deps);
 
   return app;
 }

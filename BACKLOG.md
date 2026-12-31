@@ -247,7 +247,7 @@ Fica para depois do MVP (v1.1+):
   - [x] Web: header/nav públicos (sem ProfileButton)
   - [x] Web: tela pública (Presentation Screen) — hero, cards de features, em `/` pra quem não tem sessão (hoje vai pro login)
 - [ ] Papéis de usuário (db + api)
-  - [ ] DB/API: papel em `users` (`user` por padrão), devolvido em `GET /users/me`, e comando pra definir o primeiro admin
+  - [x] DB/API: papel em `users` (`user` por padrão), devolvido em `GET /users/me`, e comando pra definir o primeiro admin
   - [ ] API: middleware que exige papel, conferido no banco a cada requisição, e rotas de admin pra listar usuários e trocar o papel (sem deixar o sistema sem admin)
 - [ ] Artigos do blog (db + api)
   - [ ] DB/API: tabela de artigos (título, slug, resumo, categoria, corpo em markdown, autor, rascunho/publicado) e CRUD em `/admin/articles`, com autor limitado aos próprios
